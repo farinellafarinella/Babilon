@@ -1,1 +1,28 @@
-{"name":"babilon","version":"1.0.0","private":true,"scripts":{"start":"node server.js"},"dependencies":{"express":"^4.21.2","socket.io":"^4.8.1"}}
+{
+  "name": "babilon",
+  "version": "1.4.0",
+  "private": true,
+  "description": "Un party game cooperativo: una lingua da inventare, un popolo da comprendere.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node scripts/browser-smoke.cjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "helmet": "^8.1.0",
+    "pdfkit": "^0.17.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2",
+    "socket.io-client": "^4.8.1"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
+  }
+}

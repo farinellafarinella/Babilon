@@ -1,1 +1,226 @@
-<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BABILON</title><link rel="stylesheet" href="style.css"><body><main><header><small>IL RITO DELLA PAROLA</small><h1>BABILON</h1><p>Una lingua. Un popolo. Quattro sacerdoti.</p></header><div id="status"></div><section id="entry"><label>Nickname<input id="name" maxlength="24"></label><button id="create">Crea lobby</button><label>Codice stanza<input id="code" maxlength="6"></label><button id="join">Entra nella lobby</button></section><div id="game" hidden><section id="room"></section><section id="phase"></section><section><h2>Dizionario</h2><div id="dict"></div></section></div></main><script src="/socket.io/socket.io.js"></script><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#17120e" />
+    <meta
+      name="description"
+      content="BABILON, il party game cooperativo in cui inventate una lingua. Da 4 a 24 giocatori, nessuna registrazione."
+    />
+    <title>BABILON · Una lingua, un popolo</title>
+    <link rel="icon" href="/temple.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/socket.io/socket.io.js"></script>
+    <script defer src="/dictionary.js"></script>
+    <script defer src="/lobby-code.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Babilon, pagina iniziale"
+        ><img src="/temple.svg" alt="" width="28" height="28" /> BABILON</a
+      >
+      <div class="top-actions">
+        <span id="connection" role="status">Connessione…</span
+        ><button class="text-button" id="rules-open">
+          Le sette leggi <span aria-hidden="true">☷</span>
+        </button>
+      </div>
+    </header>
+    <main id="app" aria-live="polite"></main>
+    <footer>
+      <span>BABILON · IL GIOCO DELLA LINGUA</span
+      ><span>Un rito collettivo. Nessun vincitore, un solo popolo.</span>
+    </footer>
+    <dialog id="rules">
+      <div class="dialog-head">
+        <span class="eyebrow">INCISO NELLA PIETRA</span
+        ><button
+          class="icon-button"
+          id="rules-close"
+          aria-label="Chiudi regolamento"
+        >
+          ×
+        </button>
+      </div>
+      <h2>Le sette leggi<br />di Babilon</h2>
+      <ol class="laws">
+        <li>
+          <strong>La nascita</strong>La lingua nasce con 21 vocaboli primordiali
+          e 3 vocaboli sacri: SÌ, NO e QUASI.
+        </li>
+        <li>
+          <strong>La parola</strong>Si comunica esclusivamente nella lingua
+          <span data-rule-language>scelta dal popolo</span>, salvo i tentativi
+          di indovinare.
+        </li>
+        <li>
+          <strong>Il tempo</strong>Non esistono limiti di tempo. Ogni parola ha
+          il suo momento.
+        </li>
+        <li>
+          <strong>I sacerdoti</strong>I sacerdoti si alternano in ordine
+          casuale: ogni partecipante svolge un turno prima che inizi un nuovo
+          ciclo. I turni non hanno un limite prefissato; il sacerdote fa
+          indovinare una parola parlando a voce.
+        </li>
+        <li>
+          <strong>Il battesimo</strong>Chi indovina una parola ha il diritto
+          esclusivo di darle un nome.
+        </li>
+        <li>
+          <strong>La crescita</strong>Dopo ogni parola indovinata tutti possono
+          aggiungere un vocabolo, oppure saltare.
+        </li>
+        <li>
+          <strong>L’eternità</strong>Una volta introdotto, un vocabolo non può
+          essere modificato o cancellato.
+        </li>
+      </ol>
+      <p class="muted">
+        Giocate nella stessa stanza oppure collegatevi con una chiamata vocale
+        esterna. Babilon sincronizza il gioco; la voce è vostra.
+      </p>
+      <p class="muted">
+        La lobby accoglie da 4 a 24 giocatori, organizzatore compreso. In lobby
+        si possono cambiare nome e capienza e rimuovere partecipanti. Con almeno
+        quattro connessi l’organizzatore preme CREA LINGUA: si distribuiscono i
+        21 vocaboli primordiali e i 3 sacri, si bloccano i nuovi ingressi e si
+        inventano le pronunce. Durante la creazione AVVIA PARTITA resta
+        disabilitato. Dopo tutte e 24 le conferme la lingua è completa: tutti
+        possono consultare il dizionario, ma soltanto l’organizzatore può
+        premere AVVIA PARTITA. Non c’è avvio automatico. Una celebrazione
+        presenta la lingua e il primo sacerdote. I disconnessi conservano la
+        sessione e possono rientrare; se l’organizzatore si disconnette, la
+        guida passa a un partecipante connesso. La modalità del dizionario è
+        personale e rimane salvata su questo browser. Il creatore e
+        l’organizzatore possono chiudere la lobby per tutti.
+      </p>
+      <p class="muted">
+        Il codice della lobby è scelto dall’organizzatore: da 3 a 20 lettere A–Z
+        e numeri, senza spazi o simboli. Non distingue maiuscole e minuscole,
+        resta invariato e torna disponibile solo quando la stanza viene
+        eliminata. Dopo ogni rito completo l’organizzatore può scegliere Termina
+        partita e aprire il riepilogo con gli export; altrimenti il gioco
+        continua con un nuovo sacerdote.
+      </p>
+    </dialog>
+    <dialog id="dictionary" aria-labelledby="dictionary-title">
+      <div class="dictionary-controls">
+        <div class="dialog-head">
+          <span class="eyebrow">LA MEMORIA DEL POPOLO</span
+          ><button
+            class="icon-button"
+            id="dict-close"
+            aria-label="Chiudi dizionario"
+          >
+            ×
+          </button>
+        </div>
+        <h2 id="dictionary-title">Il dizionario</h2>
+        <p id="dictionary-total" class="muted"></p>
+        <label id="search-label" for="search"
+          >Cerca in entrambe le lingue</label
+        >
+        <input
+          id="search"
+          type="search"
+          placeholder="Cerca un vocabolo…"
+          autocomplete="off"
+        />
+        <div
+          class="dictionary-modes"
+          role="group"
+          aria-label="Ordine del dizionario"
+        >
+          <button
+            type="button"
+            class="secondary dictionary-mode"
+            data-order="italian"
+            aria-pressed="true"
+          >
+            Italiano → lingua
+          </button>
+          <button
+            type="button"
+            class="secondary dictionary-mode"
+            data-order="language"
+            aria-pressed="false"
+          >
+            Lingua → italiano
+          </button>
+        </div>
+        <p id="dictionary-count" class="muted" role="status"></p>
+        <div class="dict-head">
+          <span id="dict-left">Italiano</span
+          ><span id="dict-right">Lingua</span>
+        </div>
+      </div>
+      <div
+        id="dictionary-list"
+        class="dictionary-scroll"
+        tabindex="0"
+        aria-label="Vocaboli del dizionario"
+      ></div>
+      <div id="dictionary-export" class="dictionary-export" hidden>
+        <p class="muted">
+          Esporta il dizionario completo nell’ordine selezionato.
+        </p>
+        <div class="inline-actions">
+          <button class="secondary export" data-format="pdf">Esporta PDF</button
+          ><button class="secondary export" data-format="csv">
+            Esporta CSV
+          </button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="close-room-dialog" aria-labelledby="close-room-title">
+      <span class="eyebrow">L’ULTIMA PAROLA</span>
+      <h2 id="close-room-title">Chiudere la lobby?</h2>
+      <p class="muted" id="close-room-description"></p>
+      <p class="muted">
+        La partita verrà interrotta per tutti. Il dizionario e il codice della
+        stanza non saranno più disponibili. Se avete terminato la partita,
+        esportate prima la vostra lingua.
+      </p>
+      <div class="inline-actions">
+        <button class="secondary" id="close-room-cancel">Annulla</button
+        ><button class="primary" id="close-room-confirm">
+          Chiudi per tutti
+        </button>
+      </div>
+    </dialog>
+    <dialog id="remove-player-dialog" aria-labelledby="remove-player-title">
+      <span class="eyebrow">IL POPOLO SI RADUNA</span>
+      <h2 id="remove-player-title">Rimuovere il partecipante?</h2>
+      <p class="muted" id="remove-player-description"></p>
+      <div class="inline-actions">
+        <button class="secondary" id="remove-player-cancel">Annulla</button
+        ><button class="primary" id="remove-player-confirm">
+          Rimuovi dalla lobby
+        </button>
+      </div>
+    </dialog>
+    <dialog id="finish-game-dialog" aria-labelledby="finish-game-title">
+      <span class="eyebrow">LA VOSTRA EREDITÀ</span>
+      <h2 id="finish-game-title">Concludere la partita?</h2>
+      <p class="muted">
+        Il popolo ha completato il rito. Puoi terminare qui e consultare il
+        riepilogo, esportare il dizionario o tornare in lobby con gli stessi
+        partecipanti. Se preferisci continuare, scegli Annulla.
+      </p>
+      <div class="inline-actions">
+        <button class="secondary" id="finish-game-cancel">Annulla</button
+        ><button class="primary" id="finish-game-confirm">
+          Concludi e apri il riepilogo
+        </button>
+      </div>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="reveal" class="reveal" hidden></div>
+  </body>
+</html>

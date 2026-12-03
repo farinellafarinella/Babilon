@@ -1,0 +1,423 @@
+"use strict";
+const { randomInt, randomBytes } = require("node:crypto");
+const INITIAL_WORD_COUNT = 24;
+const lobbyCode = require("./public/lobby-code");
+function capacityValue(value) {
+  if (!Number.isInteger(value) || value < 4 || value > 24)
+    throw Error(
+      "La capienza deve essere un numero intero da 4 a 24, organizzatore compreso.",
+    );
+  return value;
+}
+const initial = require("./data/initial.json");
+const targets = require("./data/targets.json");
+const normalize = (s) => s.normalize("NFKC").trim().toLocaleLowerCase("it");
+const shuffle = (list) => {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+function text(value, label, max = 32) {
+  if (typeof value !== "string") throw Error(`${label} non valido.`);
+  const s = value.normalize("NFKC").trim().replace(/\s+/gu, " ");
+  if (!s || s.length > max || !/^[\p{L}\p{M}\p{N} '\-]+$/u.test(s))
+    throw Error(
+      `${label}: usa lettere, numeri, spazi, apostrofi o trattini (massimo ${max} caratteri).`,
+    );
+  return s;
+}
+class Game {
+  constructor() {
+    this.rooms = new Map();
+  }
+  create(nickname, languageName, capacity, requestedCode) {
+    nickname = text(nickname, "Nickname", 24);
+    languageName = text(languageName, "Nome della lingua", 40);
+    capacity = capacityValue(capacity);
+    const code = lobbyCode.normalize(requestedCode);
+    if (this.rooms.has(code))
+      throw Error("Questo codice lobby è già utilizzato. Scegline un altro.");
+    const room = {
+      code,
+      languageName,
+      capacity,
+      creatorId: null,
+      phase: "lobby",
+      players: [],
+      host: null,
+      dictionary: [],
+      assignments: [],
+      priests: [],
+      turn: 0,
+      secret: null,
+      used: [],
+      requests: [],
+      winner: null,
+      expansion: [],
+      history: [],
+      celebration: null,
+      updated: Date.now(),
+      revision: 0,
+    };
+    this.rooms.set(code, room);
+    return this.join(room, nickname);
+  }
+  join(room, nickname) {
+    if (room.phase !== "lobby")
+      throw Error(
+        "La creazione della lingua è già iniziata. Puoi rientrare soltanto con la tua sessione.",
+      );
+    if (room.players.length >= room.capacity)
+      throw Error("La lobby è al completo.");
+    const name = text(nickname, "Nickname", 24);
+    if (room.players.some((p) => normalize(p.name) === normalize(name)))
+      throw Error("Questo nickname è già presente.");
+    const p = {
+      id: randomBytes(16).toString("hex"),
+      token: randomBytes(32).toString("hex"),
+      name,
+      online: true,
+      sockets: new Set(),
+    };
+    room.players.push(p);
+    room.host ||= p.id;
+    room.creatorId ||= p.id;
+    this.touch(room);
+    return { room, player: p };
+  }
+  touch(r) {
+    r.updated = Date.now();
+    r.revision++;
+  }
+  room(code) {
+    const r = this.rooms.get(lobbyCode.normalize(code));
+    if (!r) throw Error("Stanza non trovata o scaduta.");
+    return r;
+  }
+  resume(code, id, token) {
+    const r = this.room(code);
+    const p = r.players.find((p) => p.id === id && p.token === token);
+    if (!p) throw Error("Sessione non valida o partecipante rimosso.");
+    return { room: r, player: p };
+  }
+  online(r, p) {
+    p.online = p.sockets.size > 0;
+    if (!r.players.some((x) => x.id === r.host && x.online))
+      r.host = r.players.find((x) => x.online)?.id || r.host;
+    this.touch(r);
+  }
+  require(condition, message = "Azione non consentita in questa fase.") {
+    if (!condition) throw Error(message);
+  }
+  add(r, italian, translation, p) {
+    const word = text(italian, "Parola italiana", 40),
+      invented = text(translation, "Traduzione", 32);
+    this.require(
+      !r.dictionary.some((d) => normalize(d.italian) === normalize(word)),
+      "Questa parola italiana è già nel dizionario.",
+    );
+    this.require(
+      !r.dictionary.some(
+        (d) => normalize(d.translation) === normalize(invented),
+      ),
+      "Questa traduzione è già stata usata.",
+    );
+    r.dictionary.push({
+      italian: word,
+      translation: invented,
+      author: p.name,
+      authorId: p.id,
+    });
+    return r.dictionary.at(-1);
+  }
+  languageComplete(r) {
+    if (
+      r.assignments.length !== INITIAL_WORD_COUNT ||
+      r.dictionary.length !== INITIAL_WORD_COUNT
+    )
+      return false;
+    try {
+      const italian = new Set(),
+        translations = new Set();
+      for (const word of r.dictionary) {
+        const source = normalize(text(word.italian, "Parola italiana", 40));
+        const translation = normalize(text(word.translation, "Traduzione", 32));
+        const card = r.assignments.find((c) => normalize(c.italian) === source);
+        if (
+          !card ||
+          card.owner !== word.authorId ||
+          italian.has(source) ||
+          translations.has(translation)
+        )
+          return false;
+        italian.add(source);
+        translations.add(translation);
+      }
+      return italian.size === INITIAL_WORD_COUNT;
+    } catch {
+      return false;
+    }
+  }
+  next(r) {
+    r.turn++;
+    r.secret = null;
+    r.requests = [];
+    r.winner = null;
+    r.expansion = [];
+    if (r.turn >= r.priests.length) {
+      const cycle = shuffle(r.players).map((p) => p.id);
+      if (cycle[0] === r.priests.at(-1)) cycle.push(cycle.shift());
+      r.priests.push(...cycle);
+    }
+    r.phase = "priest";
+  }
+  act(r, p, event, data = {}) {
+    this.require(
+      this.rooms.get(r.code) === r && r.phase !== "closed",
+      "La lobby è stata chiusa.",
+    );
+    this.require(r.players.includes(p), "Partecipante non autorizzato.");
+    this.require(p.online, "Riconnettiti per continuare.");
+    switch (event) {
+      case "capacity": {
+        this.require(
+          p.id === r.host && r.phase === "lobby",
+          "Soltanto l’organizzatore può cambiare la capienza prima della creazione della lingua.",
+        );
+        const capacity = capacityValue(data.capacity);
+        this.require(
+          capacity >= r.players.length,
+          "La capienza non può essere inferiore al numero dei partecipanti già presenti.",
+        );
+        r.capacity = capacity;
+        break;
+      }
+      case "finish": {
+        this.require(
+          p.id === r.host && r.phase === "priest" && r.history.length > 0,
+          "Soltanto l’organizzatore può concludere dopo un rito e la sua espansione completa.",
+        );
+        r.phase = "finished";
+        break;
+      }
+      case "rename": {
+        this.require(
+          p.id === r.host && r.phase === "lobby",
+          "Soltanto l’organizzatore può rinominare la lingua prima della sua creazione.",
+        );
+        r.languageName = text(data.languageName, "Nome della lingua", 40);
+        break;
+      }
+      case "close": {
+        this.require(
+          p.id === r.creatorId || p.id === r.host,
+          "Soltanto il creatore o l’organizzatore può chiudere la lobby.",
+        );
+        r.phase = "closed";
+        this.rooms.delete(r.code);
+        break;
+      }
+      case "create-language": {
+        this.require(p.id === r.host && r.phase === "lobby");
+        this.require(
+          r.players.filter((p) => p.online).length >= 4,
+          "Servono almeno quattro giocatori connessi per creare la lingua.",
+        );
+        r.dictionary = [];
+        r.history = [];
+        r.used = [];
+        r.turn = 0;
+        r.secret = null;
+        r.requests = [];
+        r.expansion = [];
+        r.winner = null;
+        r.celebration = null;
+        r.priests = [];
+        const words = shuffle(
+          initial.filter((w) => !["sì", "no", "quasi"].includes(normalize(w))),
+        )
+          .slice(0, INITIAL_WORD_COUNT - 3)
+          .concat(["SÌ", "NO", "QUASI"]);
+        const owners = shuffle(r.players);
+        r.assignments = words.map((word, i) => ({
+          italian: word,
+          owner: owners[i % owners.length].id,
+        }));
+        r.phase = "creation";
+        break;
+      }
+      case "start": {
+        this.require(
+          p.id === r.host,
+          "Soltanto l’organizzatore può avviare la partita.",
+        );
+        this.require(
+          r.phase === "ready",
+          "La partita non è pronta oppure è già stata avviata.",
+        );
+        this.require(
+          this.languageComplete(r),
+          "Conferma correttamente tutti i 24 vocaboli, senza duplicati, prima di avviare.",
+        );
+        r.priests = shuffle(r.players).map((p) => p.id);
+        r.turn = 0;
+        r.phase = "priest";
+        break;
+      }
+      case "translate": {
+        this.require(r.phase === "creation");
+        const card = r.assignments.find(
+          (c) => c.italian === data.italian && c.owner === p.id,
+        );
+        this.require(
+          card &&
+            !r.dictionary.some(
+              (d) => normalize(d.italian) === normalize(card.italian),
+            ),
+          "Carta già confermata o non assegnata a te.",
+        );
+        this.add(r, card.italian, data.translation, p);
+        if (this.languageComplete(r)) r.phase = "ready";
+        break;
+      }
+      case "generate": {
+        this.require(r.phase === "priest" && r.priests[r.turn] === p.id);
+        const excluded = new Set([
+          ...r.dictionary.map((d) => normalize(d.italian)),
+          ...r.used.map(normalize),
+        ]);
+        const pool = targets.filter((w) => !excluded.has(normalize(w)));
+        this.require(pool.length > 0, "Archivio esaurito.");
+        r.secret = pool[randomInt(pool.length)];
+        r.used.push(r.secret);
+        r.phase = "guessing";
+        break;
+      }
+      case "claim": {
+        this.require(r.phase === "guessing" && p.id !== r.priests[r.turn]);
+        this.require(
+          !r.requests.includes(p.id),
+          "La tua richiesta è già in attesa.",
+        );
+        r.requests.push(p.id);
+        break;
+      }
+      case "judge": {
+        this.require(r.phase === "guessing" && p.id === r.priests[r.turn]);
+        this.require(
+          typeof data.accept === "boolean" &&
+            r.requests.includes(data.playerId),
+          "Richiesta non più disponibile.",
+        );
+        r.requests = r.requests.filter((id) => id !== data.playerId);
+        if (data.accept) {
+          r.winner = data.playerId;
+          r.requests = [];
+          r.phase = "baptism";
+        }
+        break;
+      }
+      case "baptize": {
+        this.require(r.phase === "baptism" && p.id === r.winner);
+        const word = this.add(r, r.secret, data.translation, p);
+        r.celebration = { ...word, id: randomBytes(8).toString("hex") };
+        r.history.push({
+          priest: r.players.find((p) => p.id === r.priests[r.turn]).name,
+          ...word,
+        });
+        r.phase = "expansion";
+        r.expansion = [];
+        break;
+      }
+      case "expand": {
+        this.require(r.phase === "expansion" && !r.expansion.includes(p.id));
+        this.require(typeof data.skip === "boolean", "Scelta non valida.");
+        if (!data.skip) this.add(r, data.italian, data.translation, p);
+        r.expansion.push(p.id);
+        if (r.expansion.length === r.players.length) this.next(r);
+        break;
+      }
+      case "restart": {
+        this.require(r.phase === "finished" && p.id === r.host);
+        r.phase = "lobby";
+        r.dictionary = [];
+        r.assignments = [];
+        r.priests = [];
+        r.history = [];
+        r.secret = null;
+        r.used = [];
+        r.requests = [];
+        r.winner = null;
+        r.expansion = [];
+        r.celebration = null;
+        r.turn = 0;
+        break;
+      }
+      case "remove": {
+        this.require(
+          r.phase === "lobby" && p.id === r.host && data.playerId !== p.id,
+        );
+        const other = r.players.find((x) => x.id === data.playerId);
+        this.require(other, "Partecipante non trovato nella lobby.");
+        r.players = r.players.filter((x) => x.id !== other.id);
+        break;
+      }
+      default:
+        throw Error("Evento sconosciuto.");
+    }
+    this.touch(r);
+  }
+  view(r, p) {
+    const priestId = ["priest", "guessing", "baptism", "expansion"].includes(
+      r.phase,
+    )
+      ? r.priests[r.turn]
+      : null;
+    return {
+      code: r.code,
+      languageName: r.languageName,
+      capacity: r.capacity,
+      occupiedSeats: r.players.length,
+      availableSeats: r.capacity - r.players.length,
+      initialTotal: INITIAL_WORD_COUNT,
+      canClose: p.id === r.creatorId || p.id === r.host,
+      revision: r.revision,
+      phase: r.phase,
+      canStart:
+        r.phase === "ready" && p.id === r.host && this.languageComplete(r),
+      host: r.host,
+      me: p.id,
+      players: r.players.map(({ id, name, online }) => ({ id, name, online })),
+      dictionary: r.dictionary,
+      cards:
+        r.phase === "creation"
+          ? r.assignments.filter((c) => c.owner === p.id)
+          : [],
+      initialDone: Math.min(r.dictionary.length, INITIAL_WORD_COUNT),
+      turn: r.turn,
+      priestId,
+      secret:
+        (r.phase === "guessing" && priestId === p.id) ||
+        (r.phase === "baptism" && r.winner === p.id)
+          ? r.secret
+          : null,
+      requests:
+        r.phase === "guessing" && priestId === p.id
+          ? r.requests.map((id) => ({
+              id,
+              name: r.players.find((p) => p.id === id).name,
+            }))
+          : [],
+      claimed: r.requests.includes(p.id),
+      winner: r.winner,
+      expansionDone: r.expansion.length,
+      expanded: r.expansion.includes(p.id),
+      history: r.history,
+      celebration: r.celebration,
+    };
+  }
+}
+module.exports = { Game, normalize, INITIAL_WORD_COUNT };

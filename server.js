@@ -1,19 +1,289 @@
-const express=require('express'),http=require('http'),{Server}=require('socket.io'),crypto=require('crypto');
-const app=express(),server=http.createServer(app),io=new Server(server);app.use(express.static(__dirname+'/public'));
-const rooms=new Map();const basic='Acqua Bocca Cibo Dentro Emozione Fuoco Grande Habitat Insieme Lontano Movimento Natura Oggetto Piccolo Quantità Rumore Sopra Tempo Umano Vita Zona Terra Aria Luce Buio Caldo Freddo Animale Pianta Mano Occhio Casa Strada Mangiare Bere Dormire Correre Vedere Sentire Alto Basso Vicino Lento Veloce Dolce Amaro Duro Morbido Rosso Verde Blu Giorno Notte'.split(' ');const targets='Coccodrillo Vulcano Orologio Drago Automobile Foresta Isola Elefante Ombrello Biblioteca Astronauta Pirata Castello Telefono Vampiro Bicicletta Pinguino Arcobaleno Gelato Robot Fantasma Montagna Aeroplano Dinosauro Cinema Giardino Medico Squalo Balena Chitarra Computer Specchio Campana Candela Treno Nave Zaino Martello Forchetta Cuscino Ponte Farfalla Ghiaccio Tempesta Tesoro Mostro Corona Scuola Teatro Formica Pipistrello Cavallo Giraffa Polpo Rana Leone Tigre Fiume Deserto Oceano'.split(' ');
-const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};const norm=s=>s.trim().toLocaleLowerCase('it');const clean=(s,n=60)=>typeof s==='string'?s.trim().slice(0,n):'';
-function broadcast(r){for(const p of r.players){if(!p.sid)continue;io.to(p.sid).emit('state',{code:r.code,host:r.host===p.id,me:p.id,players:r.players.map(({id,name,sid})=>({id,name,online:!!sid})),phase:r.phase,dict:r.dict,round:r.round,priest:r.priest,secret:r.priest===p.id||r.phase==='baptism'?r.secret:null,claim:r.claim,done:r.done||[], winner:r.winner});}}
-function next(r){r.round++;r.claim=null;r.winner=null;r.secret=null;r.done=[];if(r.round>4){r.phase='end';return}r.priest=r.order[r.round-1];r.phase='draw'}
-function add(r,italian,word){if(!italian||!word)throw Error('Compila entrambi i campi.');if(r.dict.some(d=>norm(d.italian)===norm(italian)))throw Error('Vocabolo italiano già presente.');if(r.dict.some(d=>d.word&&norm(d.word)===norm(word)))throw Error('Questa parola di Babilon esiste già.');r.dict.push({italian,word})}
-io.on('connection',s=>{let room,me;const action=(name,fn)=>s.on(name,(data={},ack=()=>{})=>{try{fn(data);ack({ok:true});if(room)broadcast(room)}catch(e){ack({error:e.message})}});const check=()=>{if(!room||!me||me.sid!==s.id)throw Error('Entra nella lobby.');return room};
-action('create',d=>{if(room)throw Error('Sei già in una lobby.');let name=clean(d.name,24);if(!name)throw Error('Inserisci il nome.');let code;do{code=crypto.randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(code));me={id:crypto.randomUUID(),name,sid:s.id};room={code,host:me.id,players:[me],phase:'lobby',dict:[],round:0};rooms.set(code,room);s.emit('session',{code,id:me.id});});
-action('join',d=>{if(room)throw Error('Sei già in una lobby.');let r=rooms.get(clean(d.code).toUpperCase());if(!r)throw Error('Lobby non trovata.');let p=r.players.find(p=>p.id===d.id);if(!p){if(r.phase!=='lobby')throw Error('Partita già iniziata.');let name=clean(d.name,24);if(!name)throw Error('Inserisci il nome.');if(r.players.some(p=>norm(p.name)===norm(name)))throw Error('Nome già utilizzato.');p={id:crypto.randomUUID(),name};r.players.push(p)}room=r;me=p;p.sid=s.id;s.emit('session',{code:r.code,id:p.id});});
-action('start',()=>{let r=check();if(r.host!==me.id||r.phase!=='lobby')throw Error('Azione non disponibile.');if(r.players.length<4||r.players.some(p=>!p.sid))throw Error('Servono almeno quattro giocatori connessi.');r.order=shuffle(r.players.map(p=>p.id)).slice(0,4);let words=[...shuffle(basic).slice(0,18),'Sì','No','Quasi'];r.dict=words.map((italian,i)=>({italian,word:'',owner:r.players[i%r.players.length].id}));r.phase='language'});
-action('translate',d=>{let r=check();if(r.phase!=='language')throw Error('Fase conclusa.');let item=r.dict[d.index],word=clean(d.word);if(!item||item.owner!==me.id||item.word||!word)throw Error('Vocabolo non disponibile.');if(r.dict.some(x=>x.word&&norm(x.word)===norm(word)))throw Error('Parola già usata.');item.word=word;if(r.dict.every(x=>x.word))next(r)});
-action('draw',()=>{let r=check();if(r.phase!=='draw'||r.priest!==me.id)throw Error('Non è il tuo turno.');let choices=targets.filter(t=>!r.dict.some(x=>norm(x.italian)===norm(t)));if(!choices.length)throw Error('Mazzo esaurito.');r.secret=shuffle(choices)[0];r.phase='guess'});
-action('claim',()=>{let r=check();if(r.phase!=='guess'||r.priest===me.id||r.claim)throw Error('Richiesta non disponibile.');r.claim=me.id});
-action('judge',d=>{let r=check();if(r.phase!=='guess'||r.priest!==me.id||!r.claim)throw Error('Nessuna richiesta.');if(d.yes===true){r.winner=r.claim;r.phase='baptism'}r.claim=null});
-action('baptize',d=>{let r=check();if(r.phase!=='baptism'||r.winner!==me.id)throw Error('Non puoi battezzare.');add(r,r.secret,clean(d.word));if(r.round===4){r.phase='end';r.secret=null}else{r.phase='expand';r.done=[]}});
-action('expand',d=>{let r=check();if(r.phase!=='expand'||r.done.includes(me.id))throw Error('Hai già concluso.');if(!d.skip)add(r,clean(d.italian),clean(d.word));r.done.push(me.id);if(r.done.length===r.players.length)next(r)});
-s.on('disconnect',()=>{if(me&&me.sid===s.id){me.sid=null;broadcast(room)}});
-});server.listen(process.env.PORT||3000,'0.0.0.0',()=>console.log('BABILON attivo sulla porta '+(process.env.PORT||3000)));
+"use strict";
+const express = require("express");
+const http = require("node:http");
+const path = require("node:path");
+const helmet = require("helmet");
+const { Server } = require("socket.io");
+const PDFDocument = require("pdfkit");
+const { Game } = require("./game");
+const dictionary = require("./public/dictionary");
+function createServer() {
+  const app = express(),
+    server = http.createServer(app),
+    io = new Server(server, {
+      maxHttpBufferSize: 8192,
+      allowRequest: (req, done) => {
+        const origin = req.headers.origin;
+        try {
+          done(null, !origin || new URL(origin).host === req.headers.host);
+        } catch {
+          done(null, false);
+        }
+      },
+    }),
+    game = new Game();
+  app.disable("x-powered-by");
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          connectSrc: ["'self'", "ws:", "wss:"],
+          imgSrc: ["'self'", "data:"],
+          fontSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          upgradeInsecureRequests: null,
+        },
+      },
+    }),
+  );
+  app.get("/health", (_req, res) => res.json({ ok: true }));
+  app.get("/export/:code/:format", (req, res) => {
+    try {
+      const token = req.headers.authorization?.replace(/^Bearer /, ""),
+        r = game.room(req.params.code);
+      if (!r.players.some((p) => p.token === token))
+        return res.status(401).json({ error: "Sessione richiesta." });
+      if (r.phase !== "finished")
+        return res
+          .status(409)
+          .json({ error: "Esportazione disponibile alla fine della partita." });
+      const order = req.query.order || "italian";
+      if (!dictionary.validOrder(order))
+        return res.status(400).json({ error: "Ordinamento non valido." });
+      const words = dictionary.select(r.dictionary, order);
+      const headings = dictionary.columns(r.languageName, order);
+      const title = `IL GRANDE DIZIONARIO DI ${r.languageName.toLocaleUpperCase("it")}`;
+      const languageSlug =
+        r.languageName
+          .normalize("NFD")
+          .replace(/\p{M}/gu, "")
+          .replace(/[^a-zA-Z0-9-]+/g, "-")
+          .replace(/^-|-$/g, "") || "lingua";
+      const filename = `BABILON-${languageSlug}-${r.code}-${order}`;
+      if (req.params.format === "csv") {
+        const cell = (s) =>
+          '"' +
+          String(s)
+            .replace(/^[=+@\-\t\r]/, "'$&")
+            .replaceAll('"', '""') +
+          '"';
+        res
+          .attachment(filename + ".csv")
+          .type("text/csv; charset=utf-8")
+          .send(
+            "\uFEFF" +
+              [
+                [title, "", ""],
+                ["Creato dal popolo di Babilon.", "", ""],
+                [...headings, "Autore"],
+                ...words.map((d) => [...dictionary.cells(d, order), d.author]),
+              ]
+                .map((row) => row.map(cell).join(";"))
+                .join("\r\n"),
+          );
+      } else if (req.params.format === "pdf") {
+        res.attachment(filename + ".pdf").type("application/pdf");
+        const doc = new PDFDocument({
+          size: "A4",
+          margin: 48,
+          info: {
+            Title: title,
+            Author: "Il popolo di Babilon",
+            Subject: headings.join(" → "),
+          },
+        });
+        doc.pipe(res);
+        const font = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
+        // Bundle a Unicode font for portable PDF exports when available.
+        const fs = require("node:fs");
+        const bundled = path.join(__dirname, "data", "Dictionary.ttf");
+        if (fs.existsSync(bundled)) doc.font(bundled);
+        else if (fs.existsSync(font)) doc.font(font);
+        doc.fontSize(30).fillColor("#916c2c").text("BABILON");
+        doc
+          .fontSize(12)
+          .fillColor("#292018")
+          .text(title)
+          .text("Creato dal popolo di Babilon.")
+          .text(`Stanza ${r.code} · ${r.dictionary.length} vocaboli`)
+          .moveDown();
+        doc
+          .fontSize(10)
+          .text("Sacerdoti: " + r.history.map((h) => h.priest).join(", "))
+          .text(
+            "Parole indovinate: " + r.history.map((h) => h.italian).join(", "),
+          )
+          .moveDown();
+        function columnHeadings() {
+          const y = doc.y;
+          doc.fontSize(11).fillColor("#916c2c");
+          const leftHeight = doc.heightOfString(headings[0], { width: 235 });
+          const rightHeight = doc.heightOfString(headings[1], { width: 235 });
+          doc.text(headings[0], 48, y, { width: 235 });
+          doc.text(headings[1], 306, y, { width: 235 });
+          doc.y = y + Math.max(leftHeight, rightHeight) + 12;
+        }
+        columnHeadings();
+        for (const d of words) {
+          const [left, right] = dictionary.cells(d, order);
+          doc.fontSize(11);
+          const height = Math.max(
+            doc.heightOfString(left, { width: 235 }),
+            doc.heightOfString(right, { width: 235 }),
+          );
+          if (doc.y + height + 36 > doc.page.height - 48) {
+            doc.addPage();
+            columnHeadings();
+          }
+          const y = doc.y;
+          doc
+            .fontSize(11)
+            .fillColor("#292018")
+            .text(left, 48, y, { width: 235 })
+            .text(right, 306, y, { width: 235 });
+          doc
+            .fontSize(9)
+            .fillColor("#666666")
+            .text(`Autore: ${d.author}`, 48, y + height + 4, { width: 499 });
+          doc.moveDown(0.7);
+        }
+        doc.end();
+      } else res.sendStatus(404);
+    } catch {
+      res.status(404).json({ error: "Stanza non trovata." });
+    }
+  });
+  app.use(express.static(path.join(__dirname, "public")));
+  function broadcast(r) {
+    for (const p of r.players)
+      for (const sid of p.sockets) io.to(sid).emit("state", game.view(r, p));
+  }
+  function releasePlayer(room, player, event) {
+    for (const sid of player.sockets) {
+      const memberSocket = io.sockets.sockets.get(sid);
+      if (memberSocket) {
+        memberSocket.data.member = null;
+        memberSocket.emit(event, {
+          code: room.code,
+          languageName: room.languageName,
+        });
+      }
+    }
+    player.sockets.clear();
+    player.online = false;
+  }
+  function detach(socket) {
+    const m = socket.data.member;
+    if (!m) return;
+    m.player.sockets.delete(socket.id);
+    game.online(m.room, m.player);
+    socket.data.member = null;
+    broadcast(m.room);
+  }
+  io.on("connection", (socket) => {
+    let count = 0,
+      last = Date.now();
+    function limit() {
+      if (Date.now() - last > 10000) {
+        count = 0;
+        last = Date.now();
+      }
+      if (++count > 80)
+        throw Error("Troppe richieste: attendi qualche secondo.");
+    }
+    socket.on("enter", (data, ack) => {
+      try {
+        limit();
+        if (socket.data.member) throw Error("Sei già in una stanza.");
+        if (!data || typeof data !== "object")
+          throw Error("Richiesta non valida.");
+        let m;
+        if (data.mode === "create")
+          m = game.create(
+            data.nickname,
+            data.languageName,
+            data.capacity,
+            data.code,
+          );
+        else if (data.mode === "join")
+          m = game.join(game.room(data.code), data.nickname);
+        else if (data.mode === "resume")
+          m = game.resume(data.code, data.id, data.token);
+        else throw Error("Accesso non valido.");
+        socket.data.member = m;
+        m.player.sockets.add(socket.id);
+        game.online(m.room, m.player);
+        if (typeof ack === "function")
+          ack({
+            ok: true,
+            session: {
+              code: m.room.code,
+              id: m.player.id,
+              token: m.player.token,
+            },
+          });
+        broadcast(m.room);
+      } catch (e) {
+        if (typeof ack === "function") ack({ ok: false, error: e.message });
+      }
+    });
+    socket.on("action", (data, ack) => {
+      try {
+        limit();
+        const m = socket.data.member;
+        if (!m) throw Error("Entra in una stanza.");
+        if (!data || typeof data !== "object" || typeof data.event !== "string")
+          throw Error("Richiesta non valida.");
+        const removedPlayer =
+          data.event === "remove"
+            ? m.room.players.find((p) => p.id === data.payload?.playerId)
+            : null;
+        game.act(m.room, m.player, data.event, data.payload || {});
+        if (removedPlayer)
+          releasePlayer(m.room, removedPlayer, "player-removed");
+        if (typeof ack === "function") ack({ ok: true });
+        if (m.room.phase === "closed") {
+          for (const p of m.room.players)
+            releasePlayer(m.room, p, "room-closed");
+        } else broadcast(m.room);
+      } catch (e) {
+        if (typeof ack === "function") ack({ ok: false, error: e.message });
+      }
+    });
+    socket.on("leave", (ack) => {
+      detach(socket);
+      if (typeof ack === "function") ack({ ok: true });
+    });
+    socket.on("disconnect", () => detach(socket));
+  });
+  const cleanup = setInterval(() => {
+    for (const [code, r] of game.rooms)
+      if (
+        !r.players.some((p) => p.online) &&
+        Date.now() - r.updated > 24 * 60 * 60 * 1000
+      )
+        game.rooms.delete(code);
+  }, 60000);
+  cleanup.unref();
+  return {
+    app,
+    server,
+    io,
+    game,
+    close: () =>
+      new Promise((resolve) => {
+        clearInterval(cleanup);
+        io.close(() => server.close(() => resolve()));
+      }),
+  };
+}
+if (require.main === module) {
+  const { server } = createServer();
+  server.listen(process.env.PORT || 3000, "0.0.0.0", () =>
+    console.log(`BABILON pronto su http://localhost:${server.address().port}`),
+  );
+}
+module.exports = { createServer };
