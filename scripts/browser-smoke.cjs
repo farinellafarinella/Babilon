@@ -1,3 +1,4 @@
+const { italianFor } = require("../test/fixtures");
 const { chromium } = require("playwright");
 const os = require("node:os");
 const path = require("node:path");
@@ -125,7 +126,7 @@ const assert = require("node:assert/strict");
         await page
           .locator(".translate-form")
           .first()
-          .locator("input")
+          .locator('input[name="translation"]')
           .fill("Bozza da conservare");
         await page.locator('body > .bottom-nav [data-nav="lobby"]').click();
         await page.locator('body > .bottom-nav [data-nav="game"]').click();
@@ -133,16 +134,22 @@ const assert = require("node:assert/strict");
           await page
             .locator(".translate-form")
             .first()
-            .locator("input")
+            .locator('input[name="translation"]')
             .inputValue(),
           "Bozza da conservare",
         );
         await page
           .locator(".translate-form")
           .first()
-          .locator("input")
+          .locator('input[name="translation"]')
           .fill("Vòce anticipo");
-        await page.locator(".translate-form").first().locator("button").click();
+        const earlyForm = page.locator(".translate-form").first();
+        const earlyItalian = earlyForm.locator('input[name="italian"]');
+        if (await earlyItalian.count())
+          await earlyItalian.fill(
+            italianFor({ letter: await earlyForm.getAttribute("data-letter") }),
+          );
+        await earlyForm.locator("button").click();
         await page.waitForFunction(
           () => state.initialDone === 1 && state.phase === "lobby",
         );
@@ -270,7 +277,14 @@ const assert = require("node:assert/strict");
       const forms = page.locator(".translate-form");
       while (await forms.count()) {
         const form = forms.first();
-        await form.locator("input").fill(`Vòce ${i} ${await forms.count()}`);
+        const italianInput = form.locator('input[name="italian"]');
+        if (await italianInput.count())
+          await italianInput.fill(
+            italianFor({ letter: await form.getAttribute("data-letter") }),
+          );
+        await form
+          .locator('input[name="translation"]')
+          .fill(`Vòce ${i} ${await forms.count()}`);
         await form.locator("button").click();
         await page.waitForTimeout(100);
       }
@@ -445,9 +459,18 @@ const assert = require("node:assert/strict");
         )
           priest = page;
       assert.ok(priest);
+      const level = ["easy", "normal", "hard"][turn % 3];
+      await priest
+        .locator(`input[name="difficulty"][value="${level}"]`)
+        .locator("..")
+        .click();
       await priest
         .getByRole("button", { name: "Genera parola", exact: true })
         .click();
+      await priest.waitForFunction(
+        (level) => state.difficulty === level,
+        level,
+      );
       await priest.locator(".secret").waitFor();
       if (turn === 0) {
         await priest.locator("#reveal").waitFor({ state: "hidden" });
@@ -595,7 +618,7 @@ const assert = require("node:assert/strict");
     );
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: 4 browser isolati, tutte le fasi, nome sincronizzato, preferenze individuali, ricerca senza accenti, mobile 320/390/430px, tablet e desktop, navigazione nei dialoghi e movimento ridotto, selettore e anteprima capienza, rimozione, 24 vocaboli con lobby non piena, codice personalizzato, modifica parole all’ingresso, attesa lingua completa e avvio manuale, sei turni senza limite, export, refresh e chiusura per tutti.",
+      "PASS: 4 browser isolati, tutte le fasi, nome sincronizzato, preferenze individuali, ricerca senza accenti, mobile 320/390/430px, tablet e desktop, navigazione nei dialoghi e movimento ridotto, selettore e anteprima capienza, rimozione, 24 vocaboli con lobby non piena, codice personalizzato, scelta dei vocaboli per iniziale all’ingresso, tre difficoltà, attesa lingua completa e avvio manuale, sei turni senza limite, export, refresh e chiusura per tutti.",
     );
   } finally {
     await browser.close();

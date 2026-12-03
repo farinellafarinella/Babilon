@@ -62,7 +62,7 @@ function createServer() {
           .replace(/\p{M}/gu, "")
           .replace(/[^a-zA-Z0-9-]+/g, "-")
           .replace(/^-|-$/g, "") || "lingua";
-      const filename = `BABILON-${languageSlug}-${r.code}-${order}`;
+      const filename = `Sei-un-Idioma-${languageSlug}-${r.code}-${order}`;
       if (req.params.format === "csv") {
         const cell = (s) =>
           '"' +
@@ -77,7 +77,7 @@ function createServer() {
             "\uFEFF" +
               [
                 [title, "", ""],
-                ["Creato dal popolo di Babilon.", "", ""],
+                ["Creato dal gruppo di Sei un Idioma!", "", ""],
                 [...headings, "Autore"],
                 ...words.map((d) => [...dictionary.cells(d, order), d.author]),
               ]
@@ -91,7 +91,7 @@ function createServer() {
           margin: 48,
           info: {
             Title: title,
-            Author: "Il popolo di Babilon",
+            Author: "Il gruppo di Sei un Idioma!",
             Subject: headings.join(" → "),
           },
         });
@@ -102,12 +102,12 @@ function createServer() {
         const bundled = path.join(__dirname, "data", "Dictionary.ttf");
         if (fs.existsSync(bundled)) doc.font(bundled);
         else if (fs.existsSync(font)) doc.font(font);
-        doc.fontSize(30).fillColor("#5379EF").text("babilon.");
+        doc.fontSize(30).fillColor("#5379EF").text("Sei un Idioma!");
         doc
           .fontSize(12)
           .fillColor("#0B1224")
           .text(title)
-          .text("Creato dal popolo di Babilon.")
+          .text("Creato dal gruppo di Sei un Idioma!")
           .text(`Stanza ${r.code} · ${r.dictionary.length} vocaboli`)
           .moveDown();
         doc
@@ -283,7 +283,9 @@ function createServer() {
 if (require.main === module) {
   const { server } = createServer();
   server.listen(process.env.PORT || 3000, "0.0.0.0", () =>
-    console.log(`BABILON pronto su http://localhost:${server.address().port}`),
+    console.log(
+      `Sei un Idioma! pronto su http://localhost:${server.address().port}`,
+    ),
   );
 }
 module.exports = { createServer };

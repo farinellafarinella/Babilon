@@ -1,4 +1,5 @@
 "use strict";
+const { italianFor } = require("./fixtures");
 const { test } = require("node:test"),
   assert = require("node:assert/strict"),
   { io } = require("socket.io-client"),
@@ -97,7 +98,8 @@ test("Socket.IO: partita completa via rete, privacy, concorrenza, ripresa, espor
   for (const [index, c] of players.entries())
     for (const [j, card] of c.view.cards.entries()) {
       const result = await c.act("translate", {
-        italian: card.italian,
+        cardId: card.id,
+        italian: italianFor(card),
         translation: `Vocabolo ${index} ${j}`,
       });
       assert.equal(result.ok, true);
@@ -147,8 +149,22 @@ test("Socket.IO: partita completa via rete, privacy, concorrenza, ripresa, espor
     );
     const priest = players.find((c) => c.session.id === c.view.priestId),
       others = players.filter((c) => c !== priest);
-    assert.equal((await others[0].act("generate")).ok, false);
-    assert.equal((await priest.act("generate")).ok, true);
+    assert.equal(
+      (
+        await others[0].act("generate", {
+          difficulty: ["easy", "normal", "hard"][turn % 3],
+        })
+      ).ok,
+      false,
+    );
+    assert.equal(
+      (
+        await priest.act("generate", {
+          difficulty: ["easy", "normal", "hard"][turn % 3],
+        })
+      ).ok,
+      true,
+    );
     await until(() => players.every((c) => c.view.phase === "guessing"));
     const secret = priest.view.secret;
     assert.ok(secret);
@@ -238,7 +254,7 @@ test("Socket.IO: partita completa via rete, privacy, concorrenza, ripresa, espor
           .replace(/^\uFEFF/, "")
           .split("\r\n");
         assert.equal(lines[0], '"IL GRANDE DIZIONARIO DI MIRTILLESE";"";""');
-        assert.equal(lines[1], '"Creato dal popolo di Babilon.";"";""');
+        assert.equal(lines[1], '"Creato dal gruppo di Sei un Idioma!";"";""');
         const quote = (word) => '"' + word.replaceAll('"', '""') + '"';
         assert.equal(
           lines[2],
@@ -288,7 +304,7 @@ test("Socket.IO: partita completa via rete, privacy, concorrenza, ripresa, espor
   assert.equal(health.status, 200);
   const page = await fetch(url);
   assert.equal(page.status, 200);
-  assert.ok((await page.text()).includes("BABILON"));
+  assert.ok((await page.text()).includes("Sei un Idioma!"));
   assert.ok(
     page.headers.get("content-security-policy").includes("script-src 'self'"),
   );

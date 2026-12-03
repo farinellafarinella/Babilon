@@ -1,16 +1,18 @@
 "use strict";
 const { randomInt, randomBytes } = require("node:crypto");
 const INITIAL_WORD_COUNT = 24;
+const INITIAL_LETTERS = [..."ABCDEFGHILMNOPQRSTUVZ"];
+const difficultyPools = require("./data/difficulties.json");
+const firstLetter = (value) =>
+  value.normalize("NFD").replace(/\p{M}/gu, "").charAt(0).toUpperCase();
 const lobbyCode = require("./public/lobby-code");
 function capacityValue(value) {
-  if (!Number.isInteger(value) || value < 4 || value > 24)
+  if (!Number.isInteger(value) || value < 3 || value > 24)
     throw Error(
-      "La capienza deve essere un numero intero da 4 a 24, organizzatore compreso.",
+      "La capienza deve essere un numero intero da 3 a 24, organizzatore compreso.",
     );
   return value;
 }
-const initial = require("./data/initial.json");
-const targets = require("./data/targets.json");
 const normalize = (s) => s.normalize("NFKC").trim().toLocaleLowerCase("it");
 const shuffle = (list) => {
   const a = [...list];
@@ -34,34 +36,39 @@ class Game {
     this.rooms = new Map();
   }
   initialCards(capacity) {
-    return shuffle(
-      initial.filter((w) => !["sì", "no", "quasi"].includes(normalize(w))),
-    )
-      .slice(0, INITIAL_WORD_COUNT - 3)
-      .concat(["SÌ", "NO", "QUASI"])
-      .map((italian, i) => ({
-        id: randomBytes(8).toString("hex"),
+    return [
+      ...shuffle(INITIAL_LETTERS).map((letter) => ({
+        letter,
+        sacred: false,
+        italian: null,
+      })),
+      ...["SÌ", "NO", "QUASI"].map((italian) => ({
+        letter: null,
+        sacred: true,
         italian,
-        slot: i % capacity,
-        owner: null,
-      }));
+      })),
+    ].map((card, i) => ({
+      ...card,
+      id: randomBytes(8).toString("hex"),
+      confirmed: false,
+      slot: i % capacity,
+      owner: null,
+    }));
   }
   redistribute(r, capacity) {
-    const completed = new Set(r.dictionary.map((d) => normalize(d.italian)));
+    const completed = new Set(
+      r.dictionary.map((d) => d.cardId).filter(Boolean),
+    );
     r.players.forEach((p, index) => {
       p.slot = index;
     });
     const counts = Array(capacity).fill(0);
-    for (const card of r.assignments.filter((c) =>
-      completed.has(normalize(c.italian)),
-    )) {
+    for (const card of r.assignments.filter((c) => completed.has(c.id))) {
       const author = r.players.find((p) => p.id === card.owner);
       card.slot = author?.slot ?? null;
       if (author) counts[author.slot]++;
     }
-    for (const card of r.assignments.filter(
-      (c) => !completed.has(normalize(c.italian)),
-    )) {
+    for (const card of r.assignments.filter((c) => !completed.has(c.id))) {
       const minimum = Math.min(...counts),
         slot = counts.indexOf(minimum);
       card.slot = slot;
@@ -89,6 +96,7 @@ class Game {
       priests: [],
       turn: 0,
       secret: null,
+      difficulty: null,
       used: [],
       requests: [],
       winner: null,
@@ -124,7 +132,7 @@ class Game {
     room.players.push(p);
     for (const card of room.assignments)
       if (card.slot === p.slot && card.owner === null) card.owner = p.id;
-    if (this.languageComplete(room) && room.players.length >= 4)
+    if (this.languageComplete(room) && room.players.length >= 3)
       room.phase = "ready";
     room.host ||= p.id;
     room.creatorId ||= p.id;
@@ -188,9 +196,14 @@ class Game {
       for (const word of r.dictionary) {
         const source = normalize(text(word.italian, "Parola italiana", 40));
         const translation = normalize(text(word.translation, "Traduzione", 32));
-        const card = r.assignments.find((c) => normalize(c.italian) === source);
+        const card = r.assignments.find((c) => c.id === word.cardId);
         if (
           !card ||
+          !card.confirmed ||
+          normalize(card.italian) !== source ||
+          (card.sacred
+            ? !["SÌ", "NO", "QUASI"].includes(card.italian)
+            : firstLetter(word.italian) !== card.letter) ||
           card.owner !== word.authorId ||
           italian.has(source) ||
           translations.has(translation)
@@ -207,6 +220,7 @@ class Game {
   next(r) {
     r.turn++;
     r.secret = null;
+    r.difficulty = null;
     r.requests = [];
     r.winner = null;
     r.expansion = [];
@@ -267,8 +281,8 @@ class Game {
       case "create-language": {
         this.require(p.id === r.host && r.phase === "lobby");
         this.require(
-          r.players.filter((p) => p.online).length >= 4,
-          "Servono almeno quattro giocatori connessi per creare la lingua.",
+          r.players.filter((p) => p.online).length >= 3,
+          "Servono almeno tre giocatori connessi per creare la lingua.",
         );
         this.redistribute(r, r.players.length);
         r.phase = this.languageComplete(r) ? "ready" : "creation";
@@ -284,8 +298,8 @@ class Game {
           "La partita non è pronta oppure è già stata avviata.",
         );
         this.require(
-          r.players.length >= 4,
-          "Servono almeno quattro partecipanti per avviare.",
+          r.players.length >= 3,
+          "Servono almeno tre partecipanti per avviare.",
         );
         this.require(
           this.languageComplete(r),
@@ -299,29 +313,60 @@ class Game {
       case "translate": {
         this.require(r.phase === "lobby" || r.phase === "creation");
         const card = r.assignments.find(
-          (c) => c.italian === data.italian && c.owner === p.id,
+          (c) => c.id === data.cardId && c.owner === p.id,
         );
         this.require(
-          card &&
-            !r.dictionary.some(
-              (d) => normalize(d.italian) === normalize(card.italian),
-            ),
+          card && !card.confirmed,
           "Carta già confermata o non assegnata a te.",
         );
-        this.add(r, card.italian, data.translation, p);
-        if (this.languageComplete(r) && r.players.length >= 4)
+        let italian;
+        if (card.sacred) {
+          this.require(
+            data.italian === undefined ||
+              normalize(text(data.italian, "Parola sacra", 40)) ===
+                normalize(card.italian),
+            "I vocaboli sacri non possono essere sostituiti.",
+          );
+          italian = card.italian;
+        } else {
+          italian = text(data.italian, "Parola italiana", 40);
+          this.require(
+            firstLetter(italian) === card.letter,
+            `La parola italiana deve iniziare con ${card.letter}.`,
+          );
+          this.require(
+            !["sì", "no", "quasi"].includes(normalize(italian)),
+            "SÌ, NO e QUASI hanno già le loro carte sacre.",
+          );
+        }
+        const word = this.add(r, italian, data.translation, p);
+        word.cardId = card.id;
+        card.italian = word.italian;
+        card.confirmed = true;
+        if (this.languageComplete(r) && r.players.length >= 3)
           r.phase = "ready";
         break;
       }
       case "generate": {
         this.require(r.phase === "priest" && r.priests[r.turn] === p.id);
+        this.require(
+          typeof data.difficulty === "string" &&
+            Object.hasOwn(difficultyPools, data.difficulty),
+          "Scegli una difficoltà valida: Facile, Normale o Difficile.",
+        );
         const excluded = new Set([
           ...r.dictionary.map((d) => normalize(d.italian)),
           ...r.used.map(normalize),
         ]);
-        const pool = targets.filter((w) => !excluded.has(normalize(w)));
-        this.require(pool.length > 0, "Archivio esaurito.");
+        const pool = difficultyPools[data.difficulty].words.filter(
+          (w) => !excluded.has(normalize(w)),
+        );
+        this.require(
+          pool.length > 0,
+          "Nessuna parola di questo livello disponibile. Scegli un altro livello.",
+        );
         r.secret = pool[randomInt(pool.length)];
+        r.difficulty = data.difficulty;
         r.used.push(r.secret);
         r.phase = "guessing";
         break;
@@ -356,6 +401,7 @@ class Game {
         r.celebration = { ...word, id: randomBytes(8).toString("hex") };
         r.history.push({
           priest: r.players.find((p) => p.id === r.priests[r.turn]).name,
+          difficulty: r.difficulty,
           ...word,
         });
         r.phase = "expansion";
@@ -384,6 +430,7 @@ class Game {
         r.priests = [];
         r.history = [];
         r.secret = null;
+        r.difficulty = null;
         r.used = [];
         r.requests = [];
         r.winner = null;
@@ -420,6 +467,7 @@ class Game {
       occupiedSeats: r.players.length,
       availableSeats: r.capacity - r.players.length,
       initialTotal: INITIAL_WORD_COUNT,
+      difficulty: r.difficulty,
       canClose: p.id === r.creatorId || p.id === r.host,
       revision: r.revision,
       phase: r.phase,
@@ -457,4 +505,4 @@ class Game {
     };
   }
 }
-module.exports = { Game, normalize, INITIAL_WORD_COUNT };
+module.exports = { Game, normalize, INITIAL_WORD_COUNT, INITIAL_LETTERS };

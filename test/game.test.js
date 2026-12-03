@@ -1,4 +1,5 @@
 "use strict";
+const { italianFor } = require("./fixtures");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { Game, normalize } = require("../game");
@@ -16,7 +17,7 @@ function start(g, r) {
       r,
       r.players.find((p) => p.id === c.owner),
       "translate",
-      { italian: c.italian, translation: `Nome ${i}` },
+      { cardId: c.id, italian: italianFor(c), translation: `Nome ${i}` },
     );
   g.act(r, r.players[0], "start");
 }
@@ -30,8 +31,8 @@ test("archivi validi, unici e sufficienti", () => {
     assert.equal(new Set(words.map(normalize)).size, words.length);
   }
 });
-test("24 carte distribuite equamente tra 4–24 giocatori, sacerdoti distinti per ciclo e nascosti", () => {
-  for (let n = 4; n <= 24; n++) {
+test("24 carte distribuite equamente tra 3–24 giocatori, sacerdoti distinti per ciclo e nascosti", () => {
+  for (let n = 3; n <= 24; n++) {
     const { g, r, p } = setup(n);
     g.act(r, p[0], "create-language");
     assert.equal(r.assignments.length, 24);
@@ -62,12 +63,21 @@ test("vincoli accesso, autorizzazioni, XSS, traduzioni duplicate e immutabilità
     owner = p.find((x) => x.id === c.owner),
     other = p.find((x) => x.id !== c.owner);
   assert.throws(() =>
-    g.act(r, other, "translate", { italian: c.italian, translation: "Falso" }),
+    g.act(r, other, "translate", {
+      cardId: c.id,
+      italian: italianFor(c),
+      translation: "Falso",
+    }),
   );
-  g.act(r, owner, "translate", { italian: c.italian, translation: "Naku" });
+  g.act(r, owner, "translate", {
+    cardId: c.id,
+    italian: italianFor(c),
+    translation: "Naku",
+  });
   assert.throws(() =>
     g.act(r, owner, "translate", {
-      italian: c.italian,
+      cardId: c.id,
+      italian: italianFor(c),
       translation: "Rifatto",
     }),
   );
@@ -77,7 +87,7 @@ test("vincoli accesso, autorizzazioni, XSS, traduzioni duplicate e immutabilità
       r,
       p.find((x) => x.id === c2.owner),
       "translate",
-      { italian: c2.italian, translation: " nAKu " },
+      { cardId: c2.id, italian: italianFor(c2), translation: " nAKu " },
     ),
   );
 });
@@ -88,7 +98,7 @@ test("partita con 24 giocatori, 26 turni e nuova partita senza limite di quattro
   for (let turn = 0; turn < 26; turn++) {
     assert.equal(r.phase, "priest");
     const priest = p.find((x) => x.id === r.priests[turn]);
-    g.act(r, priest, "generate");
+    g.act(r, priest, "generate", { difficulty: "normal" });
     assert.throws(() => g.act(r, p[0], "finish"));
     assert.ok(
       !r.dictionary.some((d) => normalize(d.italian) === normalize(r.secret)),
@@ -232,13 +242,13 @@ test("chiusura irreversibile in ogni fase, solo creatore o host, senza toccare a
   }
 });
 
-test("capienza obbligatoria da 4 a 24 e modifica autorizzata senza scendere sotto i posti occupati", () => {
+test("capienza obbligatoria da 3 a 24 e modifica autorizzata senza scendere sotto i posti occupati", () => {
   const g = new Game();
   for (const capacity of [
     undefined,
     null,
     "8",
-    3,
+    2,
     25,
     4.5,
     NaN,
@@ -252,7 +262,7 @@ test("capienza obbligatoria da 4 a 24 e modifica autorizzata senza scendere sott
   for (let i = 1; i < 4; i++) g.join(r, `Persona ${i}`);
   assert.throws(() => g.join(r, "Eccesso"), /La lobby è al completo\./);
   assert.throws(() => g.act(r, r.players[1], "capacity", { capacity: 8 }));
-  for (const capacity of [3, 25, 4.5, "5"])
+  for (const capacity of [2, 25, 4.5, "5"])
     assert.throws(() => g.act(r, host, "capacity", { capacity }));
   g.act(r, host, "capacity", { capacity: 6 });
   g.join(r, "Quinto");
@@ -373,7 +383,11 @@ test("creazione, attesa e avvio sono fasi separate: nessun sacerdote prima del c
       r,
       p.find((player) => player.id === card.owner),
       "translate",
-      { italian: card.italian, translation: `Parola ${i}` },
+      {
+        cardId: card.id,
+        italian: italianFor(card),
+        translation: `Parola ${i}`,
+      },
     );
     assert.equal(g.view(r, p[0]).canStart, false);
   }
@@ -384,13 +398,15 @@ test("creazione, attesa e avvio sono fasi separate: nessun sacerdote prima del c
     owner = p.find((player) => player.id === last.owner);
   assert.throws(() =>
     g.act(r, owner, "translate", {
-      italian: last.italian,
+      cardId: last.id,
+      italian: italianFor(last),
       translation: r.dictionary[0].translation,
     }),
   );
   assert.equal(r.phase, "creation");
   g.act(r, owner, "translate", {
-    italian: last.italian,
+    cardId: last.id,
+    italian: italianFor(last),
     translation: "Ultima",
   });
   assert.equal(r.phase, "ready");
@@ -404,7 +420,7 @@ test("creazione, attesa e avvio sono fasi separate: nessun sacerdote prima del c
     assert.equal(view.canStart, player === p[0]);
   }
   assert.throws(() => g.act(r, p[1], "start"));
-  assert.throws(() => g.act(r, p[0], "generate"));
+  assert.throws(() => g.act(r, p[0], "generate", { difficulty: "normal" }));
   assert.equal(g.resume(r.code, p[0].id, p[0].token).room.phase, "ready");
   g.act(r, p[0], "start");
   const selected = [...r.priests],
@@ -446,7 +462,11 @@ test("avvio rivalida indipendentemente tutti i vocaboli e rifiuta duplicati o da
         r,
         p.find((player) => player.id === card.owner),
         "translate",
-        { italian: card.italian, translation: `Nome ${i}` },
+        {
+          cardId: card.id,
+          italian: italianFor(card),
+          translation: `Nome ${i}`,
+        },
       );
     assert.equal(r.phase, "ready");
     corrupt(r);
@@ -466,7 +486,7 @@ test("la fase lingua completata sopravvive alla riconnessione e trasferisce il d
       r,
       p.find((player) => player.id === card.owner),
       "translate",
-      { italian: card.italian, translation: `Nome ${i}` },
+      { cardId: card.id, italian: italianFor(card), translation: `Nome ${i}` },
     );
   assert.equal(r.phase, "ready");
   g.online(r, p[0]);

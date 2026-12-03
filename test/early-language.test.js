@@ -1,8 +1,9 @@
 "use strict";
+const { italianFor } = require("./fixtures");
 const { test } = require("node:test"),
   assert = require("node:assert/strict");
 const { Game } = require("../game");
-test("24 vocaboli subito, posti riservati e traduzioni immediate senza cambiare le carte ai nuovi ingressi", () => {
+test("24 carte subito, posti riservati e traduzioni immediate senza cambiare le carte ai nuovi ingressi", () => {
   const g = new Game(),
     { room: r, player: host } = g.create("Host", "Zarak", 12, "SUBITO");
   assert.equal(r.assignments.length, 24);
@@ -11,9 +12,13 @@ test("24 vocaboli subito, posti riservati e traduzioni immediate senza cambiare 
   for (const italian of ["SÌ", "NO", "QUASI"])
     assert.ok(r.assignments.some((c) => c.italian === italian));
   const snapshot = g.view(r, host).cards.map((c) => c.id),
-    all = r.assignments.map((c) => c.italian);
+    all = r.assignments.map((c) => c.id);
   const card = g.view(r, host).cards[0];
-  g.act(r, host, "translate", { italian: card.italian, translation: "Naku" });
+  g.act(r, host, "translate", {
+    cardId: card.id,
+    italian: italianFor(card),
+    translation: "Naku",
+  });
   assert.equal(r.phase, "lobby");
   assert.equal(r.dictionary.length, 1);
   const guest = g.join(r, "Ospite").player;
@@ -23,20 +28,29 @@ test("24 vocaboli subito, posti riservati e traduzioni immediate senza cambiare 
     snapshot,
   );
   assert.deepEqual(
-    r.assignments.map((c) => c.italian),
+    r.assignments.map((c) => c.id),
     all,
   );
   assert.throws(() =>
     g.act(r, guest, "translate", {
-      italian: card.italian,
+      cardId: card.id,
+      italian: italianFor(card),
       translation: "Abuso",
     }),
   );
   const own = g.view(r, guest).cards[0];
   assert.throws(() =>
-    g.act(r, guest, "translate", { italian: own.italian, translation: "naku" }),
+    g.act(r, guest, "translate", {
+      cardId: own.id,
+      italian: italianFor(own),
+      translation: "naku",
+    }),
   );
-  g.act(r, guest, "translate", { italian: own.italian, translation: "Mira" });
+  g.act(r, guest, "translate", {
+    cardId: own.id,
+    italian: italianFor(own),
+    translation: "Mira",
+  });
   assert.equal(g.view(r, host).initialDone, 2);
   assert.equal(g.view(r, guest).initialDone, 2);
   assert.equal(
@@ -48,10 +62,11 @@ test("chiudere un gruppo parziale conserva conferme e ripartisce soltanto le par
   const g = new Game(),
     { room: r, player: host } = g.create("Host", "Nakur", 10, "PARZIALE");
   for (let i = 1; i < 4; i++) g.join(r, `Persona ${i}`);
-  const original = r.assignments.map((c) => c.italian),
+  const original = r.assignments.map((c) => c.id),
     card = g.view(r, host).cards[0];
   g.act(r, host, "translate", {
-    italian: card.italian,
+    cardId: card.id,
+    italian: italianFor(card),
     translation: "Gia fatta",
   });
   const saved = JSON.stringify(r.dictionary);
@@ -59,7 +74,7 @@ test("chiudere un gruppo parziale conserva conferme e ripartisce soltanto le par
   assert.equal(r.phase, "creation");
   assert.equal(JSON.stringify(r.dictionary), saved);
   assert.deepEqual(
-    r.assignments.map((c) => c.italian),
+    r.assignments.map((c) => c.id),
     original,
   );
   for (const p of r.players) assert.equal(g.view(r, p).cards.length, 6);
@@ -69,7 +84,7 @@ test("chiudere un gruppo parziale conserva conferme e ripartisce soltanto le par
         r,
         r.players.find((p) => p.id === c.owner),
         "translate",
-        { italian: c.italian, translation: `Nome ${i}` },
+        { cardId: c.id, italian: italianFor(c), translation: `Nome ${i}` },
       );
   assert.equal(r.phase, "ready");
   assert.equal(r.dictionary.length, 24);
@@ -83,7 +98,8 @@ test("cambio capienza e rimozione mantengono le parole confermate e i relativi a
   const removed = g.join(r, "Autore rimosso").player;
   const card = g.view(r, removed).cards[0];
   g.act(r, removed, "translate", {
-    italian: card.italian,
+    cardId: card.id,
+    italian: italianFor(card),
     translation: "Immutabile",
   });
   const saved = JSON.stringify(r.dictionary);
@@ -103,7 +119,7 @@ test("cambio capienza e rimozione mantengono le parole confermate e i relativi a
         r,
         r.players.find((p) => p.id === c.owner),
         "translate",
-        { italian: c.italian, translation: `Nuova ${i}` },
+        { cardId: c.id, italian: italianFor(c), translation: `Nuova ${i}` },
       );
   assert.equal(r.phase, "ready");
   assert.equal(g.languageComplete(r), true);
@@ -164,7 +180,11 @@ test("Socket.IO: ogni ingresso può tradurre prima della chiusura del gruppo, po
         (
           await c.send("action", {
             event: "translate",
-            payload: { italian: card.italian, translation: `Nome ${i} ${j}` },
+            payload: {
+              cardId: card.id,
+              italian: italianFor(card),
+              translation: `Nome ${i} ${j}`,
+            },
           })
         ).ok,
         true,

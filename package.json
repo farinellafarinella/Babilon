@@ -1,6 +1,6 @@
 {
-  "name": "babilon",
-  "version": "1.6.0",
+  "name": "sei-un-idioma",
+  "version": "1.8.0",
   "private": true,
   "description": "Un party game cooperativo: una lingua da inventare, un popolo da comprendere.",
   "engines": {

@@ -50,7 +50,7 @@ test("multiplayer: accessi simultanei all’ultimo posto, rientro a lobby piena,
     return c;
   }
   const host = await connect();
-  for (const capacity of [undefined, 3, 25, 4.5, "4"])
+  for (const capacity of [undefined, 2, 25, 4.5, "4"])
     assert.equal(
       (
         await host.send("enter", {
