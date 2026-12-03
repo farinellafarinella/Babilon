@@ -33,6 +33,42 @@ class Game {
   constructor() {
     this.rooms = new Map();
   }
+  initialCards(capacity) {
+    return shuffle(
+      initial.filter((w) => !["sì", "no", "quasi"].includes(normalize(w))),
+    )
+      .slice(0, INITIAL_WORD_COUNT - 3)
+      .concat(["SÌ", "NO", "QUASI"])
+      .map((italian, i) => ({
+        id: randomBytes(8).toString("hex"),
+        italian,
+        slot: i % capacity,
+        owner: null,
+      }));
+  }
+  redistribute(r, capacity) {
+    const completed = new Set(r.dictionary.map((d) => normalize(d.italian)));
+    r.players.forEach((p, index) => {
+      p.slot = index;
+    });
+    const counts = Array(capacity).fill(0);
+    for (const card of r.assignments.filter((c) =>
+      completed.has(normalize(c.italian)),
+    )) {
+      const author = r.players.find((p) => p.id === card.owner);
+      card.slot = author?.slot ?? null;
+      if (author) counts[author.slot]++;
+    }
+    for (const card of r.assignments.filter(
+      (c) => !completed.has(normalize(c.italian)),
+    )) {
+      const minimum = Math.min(...counts),
+        slot = counts.indexOf(minimum);
+      card.slot = slot;
+      card.owner = r.players.find((p) => p.slot === slot)?.id ?? null;
+      counts[slot]++;
+    }
+  }
   create(nickname, languageName, capacity, requestedCode) {
     nickname = text(nickname, "Nickname", 24);
     languageName = text(languageName, "Nome della lingua", 40);
@@ -49,7 +85,7 @@ class Game {
       players: [],
       host: null,
       dictionary: [],
-      assignments: [],
+      assignments: this.initialCards(capacity),
       priests: [],
       turn: 0,
       secret: null,
@@ -68,7 +104,7 @@ class Game {
   join(room, nickname) {
     if (room.phase !== "lobby")
       throw Error(
-        "La creazione della lingua è già iniziata. Puoi rientrare soltanto con la tua sessione.",
+        "Gli ingressi sono chiusi. Puoi rientrare soltanto con la tua sessione.",
       );
     if (room.players.length >= room.capacity)
       throw Error("La lobby è al completo.");
@@ -81,8 +117,15 @@ class Game {
       name,
       online: true,
       sockets: new Set(),
+      slot: Array.from({ length: room.capacity }, (_, i) => i).find(
+        (i) => !room.players.some((p) => p.slot === i),
+      ),
     };
     room.players.push(p);
+    for (const card of room.assignments)
+      if (card.slot === p.slot && card.owner === null) card.owner = p.id;
+    if (this.languageComplete(room) && room.players.length >= 4)
+      room.phase = "ready";
     room.host ||= p.id;
     room.creatorId ||= p.id;
     this.touch(room);
@@ -185,13 +228,14 @@ class Game {
       case "capacity": {
         this.require(
           p.id === r.host && r.phase === "lobby",
-          "Soltanto l’organizzatore può cambiare la capienza prima della creazione della lingua.",
+          "Soltanto l’organizzatore può cambiare la capienza finché gli ingressi sono aperti.",
         );
         const capacity = capacityValue(data.capacity);
         this.require(
           capacity >= r.players.length,
           "La capienza non può essere inferiore al numero dei partecipanti già presenti.",
         );
+        this.redistribute(r, capacity);
         r.capacity = capacity;
         break;
       }
@@ -206,7 +250,7 @@ class Game {
       case "rename": {
         this.require(
           p.id === r.host && r.phase === "lobby",
-          "Soltanto l’organizzatore può rinominare la lingua prima della sua creazione.",
+          "Soltanto l’organizzatore può rinominare la lingua finché gli ingressi sono aperti.",
         );
         r.languageName = text(data.languageName, "Nome della lingua", 40);
         break;
@@ -226,27 +270,8 @@ class Game {
           r.players.filter((p) => p.online).length >= 4,
           "Servono almeno quattro giocatori connessi per creare la lingua.",
         );
-        r.dictionary = [];
-        r.history = [];
-        r.used = [];
-        r.turn = 0;
-        r.secret = null;
-        r.requests = [];
-        r.expansion = [];
-        r.winner = null;
-        r.celebration = null;
-        r.priests = [];
-        const words = shuffle(
-          initial.filter((w) => !["sì", "no", "quasi"].includes(normalize(w))),
-        )
-          .slice(0, INITIAL_WORD_COUNT - 3)
-          .concat(["SÌ", "NO", "QUASI"]);
-        const owners = shuffle(r.players);
-        r.assignments = words.map((word, i) => ({
-          italian: word,
-          owner: owners[i % owners.length].id,
-        }));
-        r.phase = "creation";
+        this.redistribute(r, r.players.length);
+        r.phase = this.languageComplete(r) ? "ready" : "creation";
         break;
       }
       case "start": {
@@ -259,6 +284,10 @@ class Game {
           "La partita non è pronta oppure è già stata avviata.",
         );
         this.require(
+          r.players.length >= 4,
+          "Servono almeno quattro partecipanti per avviare.",
+        );
+        this.require(
           this.languageComplete(r),
           "Conferma correttamente tutti i 24 vocaboli, senza duplicati, prima di avviare.",
         );
@@ -268,7 +297,7 @@ class Game {
         break;
       }
       case "translate": {
-        this.require(r.phase === "creation");
+        this.require(r.phase === "lobby" || r.phase === "creation");
         const card = r.assignments.find(
           (c) => c.italian === data.italian && c.owner === p.id,
         );
@@ -280,7 +309,8 @@ class Game {
           "Carta già confermata o non assegnata a te.",
         );
         this.add(r, card.italian, data.translation, p);
-        if (this.languageComplete(r)) r.phase = "ready";
+        if (this.languageComplete(r) && r.players.length >= 4)
+          r.phase = "ready";
         break;
       }
       case "generate": {
@@ -344,7 +374,13 @@ class Game {
         this.require(r.phase === "finished" && p.id === r.host);
         r.phase = "lobby";
         r.dictionary = [];
-        r.assignments = [];
+        r.assignments = this.initialCards(r.capacity);
+        r.players.forEach((player, index) => {
+          player.slot = index;
+        });
+        for (const card of r.assignments)
+          card.owner =
+            r.players.find((player) => player.slot === card.slot)?.id ?? null;
         r.priests = [];
         r.history = [];
         r.secret = null;
@@ -363,6 +399,7 @@ class Game {
         const other = r.players.find((x) => x.id === data.playerId);
         this.require(other, "Partecipante non trovato nella lobby.");
         r.players = r.players.filter((x) => x.id !== other.id);
+        this.redistribute(r, r.capacity);
         break;
       }
       default:
@@ -393,7 +430,7 @@ class Game {
       players: r.players.map(({ id, name, online }) => ({ id, name, online })),
       dictionary: r.dictionary,
       cards:
-        r.phase === "creation"
+        r.phase === "lobby" || r.phase === "creation"
           ? r.assignments.filter((c) => c.owner === p.id)
           : [],
       initialDone: Math.min(r.dictionary.length, INITIAL_WORD_COUNT),

@@ -8,6 +8,16 @@ const assert = require("node:assert/strict");
     headless: true,
     args: ["--no-sandbox"],
   });
+  const ownedServer = process.env.TEST_URL
+    ? null
+    : require("../server").createServer();
+  if (ownedServer)
+    await new Promise((resolve) =>
+      ownedServer.server.listen(0, "127.0.0.1", resolve),
+    );
+  const testUrl =
+    process.env.TEST_URL ||
+    `http://127.0.0.1:${ownedServer.server.address().port}`;
   const pages = [],
     errors = [];
   try {
@@ -24,7 +34,7 @@ const assert = require("node:assert/strict");
       page.on("console", (m) => {
         if (m.type() === "error") errors.push(m.text());
       });
-      const target = new URL(process.env.TEST_URL || "http://127.0.0.1:3000");
+      const target = new URL(testUrl);
       if (i === 2)
         target.searchParams.set(
           "room",
@@ -101,6 +111,7 @@ const assert = require("node:assert/strict");
             "SERATA01",
           );
         }
+        await page.locator("#tab-join").click();
         await page
           .locator("#code")
           .fill(
@@ -110,6 +121,32 @@ const assert = require("node:assert/strict");
       }
       await page.locator(".room-code").waitFor();
       assert.equal(await page.locator(".room-code").innerText(), "SERATA01");
+      if (i === 1) {
+        await page
+          .locator(".translate-form")
+          .first()
+          .locator("input")
+          .fill("Bozza da conservare");
+        await page.locator('body > .bottom-nav [data-nav="lobby"]').click();
+        await page.locator('body > .bottom-nav [data-nav="game"]').click();
+        assert.equal(
+          await page
+            .locator(".translate-form")
+            .first()
+            .locator("input")
+            .inputValue(),
+          "Bozza da conservare",
+        );
+        await page
+          .locator(".translate-form")
+          .first()
+          .locator("input")
+          .fill("Vòce anticipo");
+        await page.locator(".translate-form").first().locator("button").click();
+        await page.waitForFunction(
+          () => state.initialDone === 1 && state.phase === "lobby",
+        );
+      }
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth > innerWidth,
@@ -139,12 +176,14 @@ const assert = require("node:assert/strict");
       () => state.occupiedSeats === 3 && state.availableSeats === 2,
     );
     await pages[3].locator("#nickname").fill("Browser 3");
+    await pages[3].locator("#tab-join").click();
     await pages[3]
       .locator("#code")
       .fill(await pages[0].locator(".room-code").innerText());
     await pages[3].locator("#join").click();
     for (const page of pages)
       await page.waitForFunction(() => state?.occupiedSeats === 4);
+    await pages[0].locator(".lobby-settings summary").click();
     await pages[0].locator("#lobby-capacity").fill("4");
     await pages[0].getByRole("button", { name: "Salva capienza" }).click();
     for (const page of pages)
@@ -197,13 +236,23 @@ const assert = require("node:assert/strict");
     );
     assert.equal(await pages[2].evaluate(() => dictionaryOrder), "italian");
     await pages[1].locator("#dict-close").click();
-    await pages[0].getByRole("button", { name: "Crea lingua" }).click();
+    await pages[0].getByRole("button", { name: "Chiudi ingressi" }).click();
     await pages[0].getByText("Date voce al mondo.").waitFor();
     assert.equal(await pages[0].locator("#rename-language").count(), 0);
     for (const [i, page] of pages.entries()) {
       await page.getByText("Date voce al mondo.").waitFor();
+      if (i === 1) {
+        await page.waitForTimeout(260);
+        await page.screenshot({
+          path: path.join(os.tmpdir(), "babilon-words-mobile.png"),
+          fullPage: true,
+        });
+      }
       assert.equal(await page.locator("#lobby-capacity").count(), 0);
-      assert.equal(await page.locator(".translate-form").count(), 6);
+      assert.equal(
+        await page.locator(".translate-form").count(),
+        i === 1 ? 5 : 6,
+      );
       if (i === 0)
         assert.equal(
           await page
@@ -255,6 +304,7 @@ const assert = require("node:assert/strict");
       .waitFor();
     await pages[1].reload();
     await pages[1].waitForFunction(() => state?.phase === "ready");
+    await pages[1].waitForTimeout(260);
     await pages[1].screenshot({
       path: path.join(os.tmpdir(), "babilon-ready-mobile.png"),
       fullPage: true,
@@ -332,6 +382,9 @@ const assert = require("node:assert/strict");
     for (const viewport of [
       { width: 320, height: 568 },
       { width: 390, height: 844 },
+      { width: 430, height: 932 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 1000 },
     ]) {
       await pages[1].setViewportSize(viewport);
       const before = await pages[1]
@@ -363,6 +416,22 @@ const assert = require("node:assert/strict");
       path: path.join(os.tmpdir(), "babilon-dictionary-mobile.png"),
       fullPage: false,
     });
+    await pages[1]
+      .locator('#dictionary .dialog-navigation [data-nav="rules"]')
+      .click();
+    assert.equal(
+      await pages[1].locator("#rules").evaluate((el) => el.open),
+      true,
+    );
+    await pages[1]
+      .locator('#rules .dialog-navigation [data-nav="dictionary"]')
+      .click();
+    assert.equal(
+      await pages[1].locator("#dictionary").evaluate((el) => el.open),
+      true,
+    );
+    assert.equal(await pages[1].evaluate(() => dictionaryOrder), "language");
+    await pages[1].setViewportSize({ width: 390, height: 844 });
     await pages[1].locator("#dict-close").click();
     for (let turn = 0; turn < 6; turn++) {
       for (const page of pages)
@@ -380,6 +449,13 @@ const assert = require("node:assert/strict");
         .getByRole("button", { name: "Genera parola", exact: true })
         .click();
       await priest.locator(".secret").waitFor();
+      if (turn === 0) {
+        await priest.locator("#reveal").waitFor({ state: "hidden" });
+        await priest.screenshot({
+          path: path.join(os.tmpdir(), "babilon-secret-card.png"),
+          fullPage: true,
+        });
+      }
       const winner = pages.find((p) => p !== priest);
       for (const page of pages.filter((p) => p !== priest))
         assert.equal(await page.locator(".secret").count(), 0);
@@ -411,9 +487,7 @@ const assert = require("node:assert/strict");
         if (i === 0) {
           await page.locator("#expand-italian").fill(`Invenzione ${turn}`);
           await page.locator("#expand-translation").fill(`Dono ${turn}`);
-          await page
-            .getByRole("button", { name: "Incidi il vocabolo" })
-            .click();
+          await page.getByRole("button", { name: "Salva vocabolo" }).click();
         } else
           await page
             .getByRole("button", { name: "Salta questo contributo" })
@@ -474,7 +548,7 @@ const assert = require("node:assert/strict");
     await pages[0].getByText("AVETE CREATO").waitFor();
     assert.equal(await pages[0].evaluate(() => dictionaryOrder), "language");
     const twin = await pages[0].context().newPage();
-    await twin.goto(process.env.TEST_URL || "http://127.0.0.1:3000");
+    await twin.goto(testUrl);
     await twin.getByText("AVETE CREATO").waitFor();
     await pages[0].locator("#close-room").click();
     await pages[0].locator("#close-room-cancel").click();
@@ -512,12 +586,20 @@ const assert = require("node:assert/strict");
     await pages[1].locator("#close-room").click();
     await pages[1].locator("#close-room-confirm").click();
     await pages[1].locator("#nickname").waitFor();
+    await pages[1].emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(
+      await pages[1]
+        .locator(".home")
+        .evaluate((el) => getComputedStyle(el).animationName),
+      "none",
+    );
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: 4 browser isolati, tutte le fasi, nome sincronizzato, preferenze individuali, ricerca senza accenti, mobile 320/390px, selettore e anteprima capienza, rimozione, 24 vocaboli con lobby non piena, codice personalizzato, attesa lingua completa e avvio manuale, sei turni senza limite, export, refresh e chiusura per tutti.",
+      "PASS: 4 browser isolati, tutte le fasi, nome sincronizzato, preferenze individuali, ricerca senza accenti, mobile 320/390/430px, tablet e desktop, navigazione nei dialoghi e movimento ridotto, selettore e anteprima capienza, rimozione, 24 vocaboli con lobby non piena, codice personalizzato, modifica parole all’ingresso, attesa lingua completa e avvio manuale, sei turni senza limite, export, refresh e chiusura per tutti.",
     );
   } finally {
     await browser.close();
+    if (ownedServer) await ownedServer.close();
   }
 })().catch((e) => {
   console.error(e);

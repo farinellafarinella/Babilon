@@ -32,32 +32,33 @@ Per simulare più giocatori sullo stesso computer usa profili browser diversi o 
 
 ## Come si gioca
 
-1. Inserisci nickname, nome della lingua (ad esempio Zarak), codice personalizzato e capienza massima, poi crea una lobby. Condividi il codice scelto o il link di invito.
-2. Scegli una capienza da 4 a 24, organizzatore compreso. Soltanto l’organizzatore può premere **CREA LINGUA**, con almeno quattro giocatori connessi, anche senza riempire la lobby.
-3. Il server estrae 21 vocaboli da un archivio di 425 parole e aggiunge sempre **SÌ, NO, QUASI**. Distribuisce equamente le **24 carte iniziali** tra i partecipanti registrati quando viene premuto **CREA LINGUA**, indipendentemente dalla capienza massima.
-4. Inventa la pronuncia delle carte assegnate. Ogni conferma è definitiva; nessuna traduzione può essere riutilizzata. Al completamento delle 24 carte si entra in **Lingua completata**: la partita non parte automaticamente. Tutti possono consultare il dizionario; soltanto l’organizzatore trova **AVVIA PARTITA** abilitato.
-5. Quando l’organizzatore preme **AVVIA PARTITA**, tutti vedono una celebrazione con il nome della lingua e il primo sacerdote. Soltanto quest’ultimo può generare la parola. I sacerdoti si alternano in ordine casuale: ciascun partecipante svolge un turno per ciclo, poi inizia un nuovo ciclo casuale. I successivi restano nascosti. Il sacerdote attuale genera una parola segreta da un archivio di 1.352 parole, escludendo quelle già nel dizionario e già estratte.
-6. Il sacerdote parla **a voce**, usando esclusivamente il dizionario della lingua scelta. Anche gli altri usano la stessa lingua, tranne quando tentano di indovinare. Non ci sono timer.
-7. Chi pensa di aver indovinato preme **HO INDOVINATO IO**. Il sacerdote conferma o rifiuta. Le richieste sono ordinate dal server: una sola può essere accettata per turno.
-8. Chi ottiene la conferma battezza la parola. Quindi ogni giocatore può aggiungere un vocabolo personale oppure saltare. La parola italiana e la traduzione devono essere nuove.
-9. Non esiste un numero prefissato di turni. Dopo ogni espansione completa si può continuare oppure l’organizzatore può scegliere **Termina partita** e confermare per aprire il riepilogo: dizionario completo, autori, sacerdoti e parole scoperte. Scarica il PDF o il CSV; l’organizzatore può riportare gli stessi partecipanti in lobby per una nuova partita.
+1. Scegli nickname, nome della lingua, codice personalizzato e capienza da 4 a 24, organizzatore compreso. Il server genera subito **21 vocaboli primordiali e SÌ, NO, QUASI**.
+2. I 24 vocaboli vengono ripartiti nei posti della lobby in base alla capienza. L’organizzatore riceve subito le carte del primo posto; ogni nuovo partecipante riceve quelle del primo posto libero e può inventarne immediatamente le pronunce, senza aspettare un comando dell’organizzatore. I nuovi ingressi non cambiano le carte degli altri.
+3. Ogni conferma è definitiva e aggiorna in tempo reale il contatore comune e il dizionario. Non sono consentite traduzioni duplicate. Le bozze rimangono nel browser durante gli aggiornamenti di stato e il passaggio fra le sezioni, senza essere inviate agli altri giocatori.
+4. Quando il gruppo è pronto, con almeno quattro connessi l’organizzatore può scegliere **Chiudi ingressi**. Le parole ancora da completare dei posti liberi vengono distribuite fra i partecipanti registrati: non occorre riempire la lobby. Le conferme già ricevute e i loro autori restano invariati.
+5. A **24 conferme**, con almeno quattro partecipanti registrati, si entra in **Lingua completata**. Se la lobby è piena non è necessario chiudere gli ingressi manualmente: ciascuno può finire le proprie parole e raggiungere direttamente l’attesa. La partita non si avvia automaticamente; tutti possono consultare il dizionario e soltanto l’organizzatore può premere **Avvia partita**.
+6. Una celebrazione presenta la lingua e il primo sacerdote. Il sacerdote genera una parola segreta dall’archivio di 1.352 parole, escludendo quelle già nel dizionario e già estratte. La comunica **a voce**, usando soltanto la lingua inventata. Gli altri usano la stessa lingua, tranne per i tentativi di indovinare. Non ci sono timer.
+7. Chi pensa di aver indovinato preme **Ho indovinato io**. Il sacerdote conferma o rifiuta; una sola richiesta può essere accettata. Chi riceve la conferma battezza la parola, poi tutti possono aggiungere un vocabolo personale oppure saltare.
+8. I sacerdoti si alternano in cicli casuali, un turno a persona per ciclo, senza un numero prefissato di turni. Dopo ogni espansione completa l’organizzatore può continuare oppure scegliere **Termina partita** e aprire il riepilogo con gli export PDF/CSV. Può poi tornare in lobby con gli stessi partecipanti: una nuova serie di 24 carte è già pronta.
 
-Il regolamento è sempre disponibile dalla barra superiore; il dizionario è consultabile in tutte le fasi dopo l'ingresso in lobby, con ricerca in entrambe le lingue.
+## Navigazione e nuova interfaccia
 
-## Le quattro fasi di avvio
+La nuova identità **babilon.** usa la palette blu notte richiesta, con accenti blu elettrico, componenti arrotondati e icone Lucide SVG. L’identità tipografica è più giocosa: **Lilita One** per il logo, **Fredoka Bold (700)** per i titoli, **Fredoka SemiBold (600)** per i pulsanti, **Fredoka Medium (500)** per le carte e **Nunito** per dizionario, regolamento e testi lunghi. I tre Google Fonts sono inclusi localmente, senza richieste a Google o CDN durante il gioco. Le quattro sezioni della barra inferiore sono **Lobby**, **Partita**, **Dizionario** e **Regolamento**. La sezione Lobby contiene codice, inviti, partecipanti e impostazioni; Partita contiene le carte già modificabili all’ingresso e tutte le fasi successive. Gli ospiti entrano direttamente nella sezione Partita; l’organizzatore può aprirla con **Inizia dalle tue parole**. Le impostazioni della lobby sono raccolte in un pannello espandibile.
 
-| Fase                   | Cosa accade                                                                                                                     | Azione dell’organizzatore                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Lobby                  | Entrano i partecipanti; nome della lingua e capienza sono modificabili.                                                         | **CREA LINGUA** distribuisce 21 vocaboli primordiali e 3 sacri. |
-| Creazione della lingua | Ognuno inventa e conferma le proprie pronunce; il contatore collettivo avanza fino a 24. Nessun sacerdote è ancora selezionato. | **AVVIA PARTITA** è visibile e disabilitato.                    |
-| Lingua completata      | Tutti possono consultare il dizionario e restano in attesa, anche dopo un refresh.                                              | **AVVIA PARTITA** è abilitato, senza avvio automatico.          |
-| Partita in corso       | Si seleziona il primo sacerdote, poi proseguono i riti senza limite prefissato.                                                 | Può concludere tra riti completi o chiudere la lobby.           |
+La barra tiene conto delle safe area degli iPhone ed è disponibile anche all’interno delle finestre del dizionario e del regolamento. La ricerca e l’ordine personale del dizionario vengono conservati durante gli aggiornamenti. I nuovi vocaboli ricevono un’evidenziazione temporanea. I pulsanti hanno un volume morbido con ombre blu e feedback alla pressione, le carte hanno angoli molto arrotondati e le transizioni elastiche leggere durano 150–280 ms e vengono disattivate con `prefers-reduced-motion`.
 
-Il messaggio dell’organizzatore è **La vostra lingua è completa. Il popolo è pronto per iniziare.** Gli altri leggono **La lingua è stata creata. In attesa che l'organizzatore dia inizio alla partita.** Il pulsante di consultazione apre il dizionario completo senza far partire il gioco.
+## Fasi prima della partita
 
-Il server conserva fasi distinte (`lobby`, `creation`, `ready`, poi le sottofasi dei riti). `create-language` è riservato all’organizzatore in lobby e congela i partecipanti, il nome e la capienza. `start` è un comando separato: viene accettato soltanto dall’organizzatore in `ready`, con esattamente 24 carte e 24 vocaboli validi, italiani e traduzioni univoci e autori corrispondenti alle carte assegnate. Il server ricontrolla questi vincoli anche al momento dell’avvio. Click ripetuti o simultanei non generano più sacerdoti o turni: la prima richiesta valida cambia fase e le successive vengono rifiutate.
+| Fase                            | Cosa accade                                                                                           | Azione dell’organizzatore                                    |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Lobby aperta                    | I 24 vocaboli esistono già. Ogni ingresso riceve le carte del proprio posto e può confermarle subito. | Invita, modifica impostazioni o sceglie **Chiudi ingressi**. |
+| Creazione con gruppo confermato | I nuovi ingressi sono chiusi e si completano le carte ancora mancanti.                                | **Avvia partita** resta disabilitato.                        |
+| Lingua completata               | Tutti consultano il dizionario e attendono, anche dopo un refresh.                                    | **Avvia partita** è abilitato.                               |
+| Partita in corso                | Si seleziona il primo sacerdote e iniziano gli indovinelli.                                           | Può concludere tra riti completi o chiudere la lobby.        |
 
-La riconnessione conserva anche l’attesa con lingua completata. Se l’organizzatore si disconnette, il suo ruolo passa a un partecipante connesso: soltanto il nuovo organizzatore può avviare. All’avvio, eventuali finestre di consultazione vengono chiuse per mostrare a tutti la celebrazione con lingua e sacerdote; la modalità personale del dizionario resta salvata.
+Il messaggio dell’organizzatore resta **La vostra lingua è completa. Il popolo è pronto per iniziare.** Gli altri leggono **La lingua è stata creata. In attesa che l'organizzatore dia inizio alla partita.** Il server ricontrolla tutte le 24 carte, i duplicati, gli autori, la fase e il ruolo all’avvio. Click ripetuti non generano più turni.
+
+Gli eventi Socket.IO esistenti sono mantenuti: `translate` accetta ora le carte assegnate anche in lobby aperta; `create-language`, utilizzato da **Chiudi ingressi**, conferma il gruppo e ridistribuisce soltanto il lavoro incompleto, senza rigenerare parole o perdere conferme. `start` continua ad avviare soltanto dalla fase `ready`. Nessun sacerdote o segreto viene estratto in anticipo.
 
 ## Codice personalizzato della lobby
 
@@ -77,21 +78,21 @@ Dopo il primo rito e la sua espansione completa, all’inizio di ogni nuovo turn
 
 ## Capienza della lobby
 
-Alla creazione il selettore **Numero massimo di giocatori** accetta da **4 a 24**, includendo l’organizzatore, con valore iniziale 12. Puoi usare i pulsanti **+ / −** oppure digitare il numero. L’anteprima mostra la distribuzione dei **24 vocaboli** se la lobby viene riempita: per 4 giocatori sono 6 a testa; per 5 sono 5 vocaboli a quattro persone e 4 a una; per 24 è un vocabolo a testa.
+Il selettore accetta da **4 a 24**, includendo l’organizzatore, con valore iniziale 12 e pulsanti **+ / −**. L’anteprima iniziale mostra la distribuzione se la lobby viene riempita: per 4 giocatori sono 6 vocaboli a testa; per 5 sono 5 vocaboli a quattro persone e 4 a una; per 24 è un vocabolo a testa. I posti non ancora occupati hanno carte riservate, non visibili o confermabili dagli altri giocatori.
 
-Tutti vedono **GIOCATORI: occupati/capienza** e **POSTI DISPONIBILI**. Finché si è nella lobby, soltanto l’organizzatore può modificare la capienza con **Salva capienza**, rimuovere un partecipante (anche connesso), copiare il codice, condividere il link e premere **CREA LINGUA**. Non può rimuovere sé stesso o impostare una capienza sotto il numero dei partecipanti registrati. I controlli valgono anche per eventi inviati manualmente: il server valida numeri interi, limiti, fase e ruolo.
+Tutti vedono posti occupati e capienza. Prima della chiusura degli ingressi soltanto l’organizzatore può modificare la capienza, rimuovere un altro partecipante, copiare il codice, condividere il link e confermare il gruppo. La capienza non può scendere sotto il numero dei partecipanti registrati. Cambiandola, le carte non confermate vengono riequilibrate fra i posti previsti; i vocaboli confermati restano assegnati ai propri autori. Per questo, dopo contributi già confermati, la distribuzione finale può differire dalla ripartizione teorica iniziale: non si spostano o cancellano parole definitive per ottenere un conteggio identico. Il selettore mostra allora quante conferme vengono conservate e quante parole restano da ripartire.
 
-Ogni identità registrata occupa un posto, anche se temporaneamente offline. Le altre schede della stessa identità non occupano nuovi posti. A lobby piena un nuovo ingresso riceve esattamente **La lobby è al completo.**; gli accessi vengono verificati in sequenza sullo stato autorevole, senza superare la capienza anche per richieste simultanee. Il recupero con ID e token rimane possibile a stanza piena.
+Ogni identità registrata occupa un posto, anche se offline. Le altre schede della stessa identità non occupano nuovi posti. A lobby piena un nuovo ingresso riceve esattamente **La lobby è al completo.**; gli accessi vengono verificati in sequenza sullo stato autorevole. Il recupero con ID e token rimane possibile a stanza piena.
 
-Si può creare la lingua con almeno **quattro giocatori connessi**, anche se ci sono posti liberi. Le carte si dividono tra tutti i partecipanti registrati, inclusi quelli momentaneamente disconnessi che mantengono il proprio posto e potranno recuperarle rientrando. Per escludere un partecipante assente, l’organizzatore può rimuoverlo prima di premere **CREA LINGUA**. Esempio: con 4 partecipanti e capienza 10, vengono assegnati 6 vocaboli a testa, non 2 o 3. Con 5 partecipanti e capienza 24 si distribuiscono gruppi da 4 o 5 carte, per un totale di 24.
+Per chiudere gli ingressi servono almeno **quattro giocatori connessi**. Le parole da completare vengono distribuite fra i partecipanti registrati, inclusi quelli momentaneamente disconnessi che mantengono il proprio posto. Esempio: con 4 partecipanti su 10 posti e nessuna conferma precedente, chiudendo gli ingressi si assegnano 6 carte a testa. Se uno aveva già confermato una parola, la conserva e riceve soltanto il lavoro ancora da completare. I vocaboli non vengono riestratti.
 
-Da **CREA LINGUA** in poi non si possono cambiare capienza, rimuovere partecipanti o accettare nuove identità, anche se risultano posti liberi. Soltanto le riconnessioni delle identità già registrate sono consentite. La capienza viene conservata tornando in lobby per una nuova partita e si può nuovamente modificare prima della successiva creazione della lingua.
+La rimozione richiede conferma, libera un posto e annulla tutte le sessioni del partecipante. Le parole che ha già confermato rimangono nel dizionario con il suo nome; quelle non confermate tornano disponibili per la ripartizione. Non è un divieto permanente di accesso: finché ci sono posti e gli ingressi sono aperti, la persona può entrare di nuovo come nuova identità.
 
-La rimozione in lobby richiede conferma, libera un posto e annulla tutte le sessioni del partecipante, incluse eventuali altre schede. Il partecipante connesso torna alla schermata iniziale; un vecchio token non consente di riprendere la sessione rimossa. Non è un divieto permanente di accesso: finché la lobby è aperta e ha posti liberi, la persona può entrare di nuovo come nuova identità.
+Da **Chiudi ingressi** o dal raggiungimento della fase **Lingua completata** non si possono più modificare nome/capienza, rimuovere partecipanti o accettare nuove identità. Soltanto le riconnessioni sono consentite. Tornando in lobby per una nuova partita si conservano codice, nome, capienza e partecipanti e vengono generati 24 nuovi vocaboli, subito disponibili.
 
 ## Nome della lingua e dizionario personale
 
-BABILON resta il nome del gioco. Ogni stanza conserva sul server un proprio `languageName`, indipendente dalle altre lobby. Il campo **Come si chiamerà la vostra lingua?** è obbligatorio soltanto per creare una lobby: per entrare bastano nickname e codice. Il nome accetta da 1 a 40 caratteri (lettere, numeri, spazi, apostrofi e trattini). L’organizzatore può cambiarlo dalla lobby con **Salva nome**, prima di premere **CREA LINGUA**; durante la partita il server rifiuta ulteriori modifiche. Il nome viene conservato nelle riconnessioni e quando si torna in lobby per una nuova partita.
+BABILON resta il nome del gioco. Ogni stanza conserva sul server un proprio `languageName`, indipendente dalle altre lobby. Il campo **Come si chiamerà la vostra lingua?** è obbligatorio soltanto per creare una lobby: per entrare bastano nickname e codice. Il nome accetta da 1 a 40 caratteri (lettere, numeri, spazi, apostrofi e trattini). L’organizzatore può cambiarlo dalla lobby con **Salva nome**, finché gli ingressi sono aperti; durante la partita il server rifiuta ulteriori modifiche. Il nome viene conservato nelle riconnessioni e quando si torna in lobby per una nuova partita.
 
 Il dizionario è disponibile durante tutte le fasi. I due pulsanti **Italiano → [nome lingua]** e **[nome lingua] → Italiano** invertono entrambe le colonne e ordinano alfabeticamente la colonna di sinistra. La preferenza è salvata nel browser con la chiave `babilon-dictionary-order`; non fa parte dello stato multiplayer e non modifica gli altri dispositivi. Le schede dello stesso profilo browser condividono la memoria locale: usa profili isolati per giocatori differenti. L’app non propaga cambiamenti di modalità via Socket.IO.
 
@@ -178,6 +179,8 @@ Riferimenti ufficiali: [Node/Express](https://render.com/docs/deploy-node-expres
 `npm test` usa il test runner integrato di Node. La suite verifica:
 
 - archivi sufficienti e senza duplicati;
+- generazione dei 24 vocaboli alla creazione, carte riservate alla capienza, traduzioni immediate e assegnazioni stabili ai nuovi ingressi;
+- conferma del gruppo parziale senza rigenerazione e conservazione delle parole/autori dopo cambi di capienza e rimozioni;
 - separazione di lobby, creazione, lingua completata e partita, senza scelta anticipata dei sacerdoti o avvio automatico;
 - pulsante di avvio bloccato fino a 24 conferme, rivalidazione dei duplicati, autorizzazioni e click simultanei;
 - riconnessione in attesa e trasferimento del diritto di avvio al nuovo organizzatore;
@@ -205,14 +208,14 @@ Per una prova reale, usa quattro dispositivi o profili isolati. Controlla tutta 
 
 ### Ripetere la verifica grafica automatizzata
 
-La verifica browser è separata dai test del motore. Con il server avviato in un altro terminale:
+La verifica browser è separata dai test del motore. Avvia un server temporaneo isolato e lo chiude alla fine:
 
 ```sh
 npx playwright install chromium
 npm run test:browser
 ```
 
-Il test apre quattro contesti browser isolati, prova l’intera partita tramite i pulsanti, controlla il layout mobile da 320 e 390 px con due colonne e controlli fissi, prova codice manuale, rifiuto dei duplicati, accesso in minuscolo, link d’invito, attesa dopo la ventiquattresima parola, avvio manuale con celebrazione, sei turni e conclusione manuale, selettore e anteprima della capienza, rimozione, riaccesso e avvio a capienza parziale con 24 carte, verifica la sincronizzazione del nome, le preferenze indipendenti e il recupero dopo il refresh, prova la ricerca senza accenti e gli aggiornamenti in tempo reale, scarica PDF/CSV e chiude la lobby per tutti. Salva screenshot nella cartella temporanea del sistema. Puoi utilizzare Chrome già installato impostando `CHROME_PATH` al suo eseguibile; `TEST_URL` permette di scegliere un altro indirizzo di test. Non lanciare questo test contro stanze con persone reali: crea proprie lobby di prova.
+Il test apre quattro contesti browser isolati, prova l’intera partita tramite i pulsanti, controlla il layout mobile da 320, 390 e 430 px, tablet da 768 px e desktop da 1440 px, con due colonne e controlli fissi, prova traduzioni immediate in lobby, conservazione delle bozze fra sezioni, navigazione anche nei dialoghi, movimento ridotto, codice manuale, rifiuto dei duplicati, accesso in minuscolo, link d’invito, attesa dopo la ventiquattresima parola, avvio manuale con celebrazione, sei turni e conclusione manuale, selettore e anteprima della capienza, rimozione, riaccesso e avvio a capienza parziale con 24 carte, verifica la sincronizzazione del nome, le preferenze indipendenti e il recupero dopo il refresh, prova la ricerca senza accenti e gli aggiornamenti in tempo reale, scarica PDF/CSV e chiude la lobby per tutti. Salva screenshot nella cartella temporanea del sistema. Puoi utilizzare Chrome già installato impostando `CHROME_PATH` al suo eseguibile; `TEST_URL` permette di scegliere un server già avviato; in quel caso il test non lo arresta alla fine. Non lanciare questo test contro stanze con persone reali: crea proprie lobby di prova.
 
 La prima verifica locale è stata completata con Chrome headless, su desktop e viewport mobile; non sostituisce una prova fisica su iPhone/Safari o Android.
 
@@ -230,11 +233,12 @@ La partita non si affida ai dati salvati nel browser per selezionare parole, sac
 server.js                 Express, Socket.IO, export PDF/CSV
 game.js                   Motore e proiezioni private dello stato
 public/index.html         Struttura, regolamento e finestre di dialogo
-public/style.css          Interfaccia responsive e decorazioni
+public/style.css          Nuova interfaccia blu, responsive e animazioni
 public/app.js             UI, socket, ripresa sessione, ricerca e download
 public/dictionary.js      Ordinamento, ricerca e colonne condivisi con gli export
 public/lobby-code.js      Validazione condivisa dei codici tra server e browser
-public/temple.svg         Simbolo originale della ziggurat
+public/favicon.svg        Simbolo minimale della nuova identità
+public/assets/            Lilita One, Fredoka, Nunito, icone Lucide e licenze
 data/initial.json         425 parole per i vocaboli iniziali
 data/targets.json         1.352 parole da indovinare
 data/Dictionary.ttf       Noto Sans per i PDF
@@ -244,4 +248,4 @@ render.yaml               Blueprint Render Free
 package-lock.json         Versioni riproducibili delle dipendenze
 ```
 
-Non ci sono immagini, font web o servizi esterni necessari al gioco. L'illustrazione della ziggurat è un SVG originale; texture e ornamenti sono realizzati con CSS/SVG. Il PDF incorpora [Noto Sans](https://github.com/notofonts/noto-fonts), distribuito con SIL Open Font License 1.1. Il font comprende l'alfabeto latino esteso; alfabeti al di fuori della sua copertura possono non essere rappresentati nel PDF.
+Il gioco non dipende da CDN o servizi grafici esterni: Lilita One, Fredoka, Nunito e le icone Lucide sono inclusi in `public/assets/`. Le licenze dei font sono in `LILITA-ONE-LICENSE.txt`, `FREDOKA-LICENSE.txt` e `NUNITO-LICENSE.txt` (SIL Open Font License); quella delle icone è in `LUCIDE-LICENSE.txt` (ISC/MIT). Il vecchio asset della ziggurat è stato rimosso e sostituito dal favicon minimale. Il PDF conserva Noto Sans, distribuito con SIL Open Font License 1.1 in `data/FONT-LICENSE.txt`, e usa la nuova identità e i colori blu. Il font comprende l’alfabeto latino esteso; alfabeti al di fuori della sua copertura possono non essere rappresentati nel PDF.

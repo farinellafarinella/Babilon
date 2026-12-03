@@ -102,10 +102,10 @@ function createServer() {
         const bundled = path.join(__dirname, "data", "Dictionary.ttf");
         if (fs.existsSync(bundled)) doc.font(bundled);
         else if (fs.existsSync(font)) doc.font(font);
-        doc.fontSize(30).fillColor("#916c2c").text("BABILON");
+        doc.fontSize(30).fillColor("#5379EF").text("babilon.");
         doc
           .fontSize(12)
-          .fillColor("#292018")
+          .fillColor("#0B1224")
           .text(title)
           .text("Creato dal popolo di Babilon.")
           .text(`Stanza ${r.code} · ${r.dictionary.length} vocaboli`)
@@ -119,7 +119,7 @@ function createServer() {
           .moveDown();
         function columnHeadings() {
           const y = doc.y;
-          doc.fontSize(11).fillColor("#916c2c");
+          doc.fontSize(11).fillColor("#5379EF");
           const leftHeight = doc.heightOfString(headings[0], { width: 235 });
           const rightHeight = doc.heightOfString(headings[1], { width: 235 });
           doc.text(headings[0], 48, y, { width: 235 });
@@ -141,12 +141,12 @@ function createServer() {
           const y = doc.y;
           doc
             .fontSize(11)
-            .fillColor("#292018")
+            .fillColor("#0B1224")
             .text(left, 48, y, { width: 235 })
             .text(right, 306, y, { width: 235 });
           doc
             .fontSize(9)
-            .fillColor("#666666")
+            .fillColor("#52627F")
             .text(`Autore: ${d.author}`, 48, y + height + 4, { width: 499 });
           doc.moveDown(0.7);
         }

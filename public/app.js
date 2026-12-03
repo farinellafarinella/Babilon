@@ -30,7 +30,8 @@ try {
   if (dict.validOrder(savedOrder)) dictionaryOrder = savedOrder;
 } catch {}
 const byId = (id) => state?.players.find((p) => p.id === id);
-const notify = (msg) => {
+const notify = (msg, kind = "error") => {
+  $("#toast").dataset.kind = kind;
   $("#toast").textContent = msg;
   $("#toast").classList.add("show");
   clearTimeout(toastTimer);
@@ -67,6 +68,8 @@ async function action(event, payload = {}) {
   pending = true;
   try {
     await emit("action", { event, payload });
+    if ($("#toast").dataset.kind === "error")
+      $("#toast").classList.remove("show");
   } catch (e) {
     notify(e.message);
   } finally {
@@ -104,7 +107,9 @@ function bindCapacity(id) {
     const value = input.valueAsNumber;
     document.getElementById(`${id}-preview`).textContent =
       Number.isInteger(value) && value >= minimum && value <= 24
-        ? distributionPreview(value)
+        ? id === "lobby-capacity" && state?.dictionary.length
+          ? `${state.dictionary.length} vocaboli già confermati restano invariati. I ${INITIAL_WORD_COUNT - state.dictionary.length} ancora da completare saranno ridistribuiti tra i posti previsti.`
+          : distributionPreview(value)
         : `Scegli un numero intero da ${minimum} a 24.`;
     document.querySelectorAll(`[data-capacity="${id}"]`).forEach((button) => {
       button.disabled =
@@ -130,12 +135,55 @@ function bindCapacity(id) {
   );
   refresh();
 }
-const temple = `<div class="temple-art" aria-hidden="true"><svg viewBox="0 0 470 280" fill="none"><defs><linearGradient id="stone" x2="0" y2="1"><stop stop-color="#6c5133"/><stop offset="1" stop-color="#231b12"/></linearGradient><linearGradient id="face"><stop stop-color="#39291b"/><stop offset=".5" stop-color="#88613a"/><stop offset="1" stop-color="#402e1e"/></linearGradient></defs><circle cx="235" cy="113" r="100" stroke="#9f763c" opacity=".18"/><circle cx="235" cy="113" r="113" stroke="#9f763c" opacity=".1"/><path d="M38 252H432M75 261H395" stroke="#8e6636" opacity=".5"/><g stroke="#a07745" stroke-width=".8"><path d="M80 247V214H390V247Z" fill="url(#stone)"/><path d="M110 214V179H360V214Z" fill="url(#stone)"/><path d="M139 179V146H331V179Z" fill="url(#stone)"/><path d="M167 146V112H303V146Z" fill="url(#stone)"/><path d="M195 112V80H275V112Z" fill="url(#stone)"/><path d="M214 80V52H256V80Z" fill="url(#face)"/><path d="M209 52H261M211 48H259"/><path d="M213 247L225 80H245L257 247Z" fill="url(#face)"/><path d="M214 232H256M216 218H254M217 205H253M218 192H252M219 179H251M220 166H250M221 153H249M222 140H248M223 127H247M224 114H246M225 101H245"/><g opacity=".45"><path d="M95 223H207M264 223H377M95 236H206M265 236H377M121 190H210M260 190H348M121 202H209M261 202H348M151 157H213M257 157H319M151 168H212M258 168H319M178 123H216M254 123H292M178 135H215M255 135H292M204 91H220M250 91H266"/><path d="M108 215V223M127 223V236M150 215V223M172 223V236M192 215V223M278 215V223M300 223V236M320 215V223M342 223V236M363 215V223M137 179V190M160 190V202M183 179V190M285 179V190M306 190V202M330 179V190M168 146V157M191 157V168M279 157V168M302 146V157"/></g><path d="M227 78V62H243V78" fill="#16100b"/></g><path d="M40 248L65 244L80 247M390 247L407 242L429 247" stroke="#775533"/><g fill="#a57b43" opacity=".5"><circle cx="104" cy="92" r="1"/><circle cx="345" cy="64" r="1"/><circle cx="379" cy="145" r="1.5"/><circle cx="161" cy="47" r="1"/><circle cx="310" cy="100" r="1"/></g></svg></div>`;
+const icon = (name, cls = "") =>
+  `<svg class="icon ${cls}" aria-hidden="true"><use href="/assets/icons.svg#${name}"></use></svg>`;
+let homeMode = "create",
+  uiSection = "lobby",
+  renderedPhase = null;
+let newWordKeys = new Set(),
+  newWordTimer;
+function updateNavigation() {
+  const active = $("#dictionary").open
+    ? "dictionary"
+    : $("#rules").open
+      ? "rules"
+      : uiSection;
+  document.querySelectorAll("[data-nav]").forEach((button) => {
+    const name = button.dataset.nav;
+    button.disabled = !state && ["game", "dictionary"].includes(name);
+    if (name === active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+}
 function home() {
   document.querySelectorAll("[data-rule-language]").forEach((el) => {
     el.textContent = "scelta dal popolo";
   });
-  app.innerHTML = `<section class="home"><div class="hero"><div class="eyebrow">IL PARTY GAME COOPERATIVO</div><h1>BABILON</h1><p class="subtitle">Una lingua da inventare.<br>Un popolo da comprendere.</p>${temple}<div class="hero-meta"><span>4–24 giocatori</span><span>Nessun limite di tempo</span></div><div class="bottom-rune" aria-hidden="true">𒀭 𒂗 𒆠 𒈗</div></div><section class="entry-panel"><span class="eyebrow">LA VOSTRA STORIA INIZIA QUI</span><h2>Raduna il tuo popolo.</h2><p class="muted">Date un nome alle cose.<br>Costruite insieme una lingua che prima non c’era.</p><form id="entry"><label for="nickname">Come ti chiamerai a Babilon?</label><input id="nickname" name="nickname" required maxlength="24" autocomplete="nickname" placeholder="Il tuo nickname"><label for="language-name">Come si chiamerà la vostra lingua?</label><input id="language-name" name="languageName" required maxlength="40" placeholder="Ad esempio: Zarak" autocomplete="off"><label for="create-code">Codice personalizzato della lobby</label><input id="create-code" name="lobbyCode" required minlength="3" maxlength="20" pattern="[A-Za-z0-9]{3,20}" placeholder="Ad esempio: SERATA01" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="create-code-help"><p class="small-note code-help" id="create-code-help">Da 3 a 20 lettere o numeri, senza spazi. Il codice resta fisso fino alla chiusura della lobby.</p>${capacityControl("capacity", 12)}<button class="primary" type="submit">Crea una nuova lobby</button><div class="or">HAI GIÀ UN CODICE?</div><label for="code" class="sr-label">Codice della lobby</label><div class="join-row"><input id="code" name="code" minlength="3" maxlength="20" pattern="[A-Za-z0-9]{3,20}" placeholder="CODICE" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(new URLSearchParams(location.search).get("room") || "")}"><button class="secondary" id="join" type="button">Entra nella lobby</button></div></form><p class="small-note">Nessun account. Solo voi, la voce e l’immaginazione.<br>Giocate vicini o con una chiamata vocale.</p></section></section>`;
+  const invitation = new URLSearchParams(location.search).get("room") || "";
+  homeMode = invitation ? "join" : "create";
+  uiSection = "lobby";
+  app.innerHTML = `<section class="home page-enter"><div class="hero"><span class="pill hero-pill">${icon("messages-square")} Il party game cooperativo</span><h1>babilon<span>.</span></h1><p class="hero-title">Una lingua da inventare.<br><span>Un popolo da comprendere.</span></p><p class="hero-description">Le parole non esistono ancora.<br>Il bello è crearle insieme.</p><div class="language-preview" aria-hidden="true"><div class="preview-top"><span>${icon("sparkles")} Tutto inizia da una parola</span><span class="preview-dots"><i></i><i></i><i></i></span></div><div class="preview-cards"><div class="preview-word"><span>ITALIANO</span><strong>acqua</strong><small>Un significato che conosci.</small></div><span class="preview-link">${icon("arrow-left-right")}</span><div class="preview-word invented"><span>LA VOSTRA LINGUA</span><strong>naku<span class="cursor-mark"></span></strong><small>Un nome tutto vostro.</small></div></div><div class="preview-bottom"><span class="preview-avatars"><i>A</i><i>M</i><i>L</i><i>+</i></span><span>24 parole. Infinite possibilità.</span>${icon("check-check")}</div></div><div class="hero-meta"><span>${icon("users")} 4–24 giocatori</span><span>${icon("infinity")} Senza timer</span><span>${icon("shield-check")} Nessun account</span></div></div><section class="entry-panel"><div class="entry-heading"><span class="eyebrow">IL PROSSIMO GIOCO È VOSTRO</span><h2>Fate spazio alle idee.</h2><p class="muted">Un dispositivo a testa. Un’unica lingua da creare.</p></div><div class="entry-tabs" role="tablist" aria-label="Accesso alla lobby"><button type="button" id="tab-create" role="tab" data-home-mode="create" aria-controls="creation-fields">${icon("plus")} Crea lobby</button><button type="button" id="tab-join" role="tab" data-home-mode="join" aria-controls="join-fields">${icon("log-in")} Entra con codice</button></div><form id="entry"><label for="nickname">Il tuo nickname</label><input id="nickname" name="nickname" required maxlength="24" autocomplete="nickname" placeholder="Come ti chiami?"><div id="creation-fields" role="tabpanel" aria-labelledby="tab-create"><label for="language-name">Come si chiamerà la vostra lingua?</label><input id="language-name" name="languageName" required maxlength="40" placeholder="Ad esempio, Mirtillese" autocomplete="off"><label for="create-code">Codice della lobby</label><input id="create-code" name="lobbyCode" required minlength="3" maxlength="20" pattern="[A-Za-z0-9]{3,20}" placeholder="SERATA01" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="create-code-help"><p class="field-hint" id="create-code-help">3–20 lettere o numeri. Sceglilo e condividilo.</p>${capacityControl("capacity", 12)}<button class="primary" type="submit">${icon("plus")} Crea una nuova lobby</button></div><div id="join-fields" role="tabpanel" aria-labelledby="tab-join" hidden><label for="code">Codice della lobby</label><input id="code" name="code" minlength="3" maxlength="20" pattern="[A-Za-z0-9]{3,20}" placeholder="Inserisci il codice" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(invitation)}"><p class="field-hint">Chiedilo a chi ha creato la lobby. Non serve altro.</p><button class="primary" id="join" type="button">${icon("log-in")} Entra nella lobby</button></div></form><p class="small-note">Gratis, senza registrazione.<br>Giocate vicini o con una chiamata vocale.</p></section></section>`;
+  const setMode = (mode) => {
+    homeMode = mode;
+    $("#creation-fields").hidden = mode !== "create";
+    $("#join-fields").hidden = mode !== "join";
+    for (const id of ["language-name", "create-code", "capacity"])
+      document.getElementById(id).required = mode === "create";
+    document
+      .querySelectorAll("[data-home-mode]")
+      .forEach((button) =>
+        button.setAttribute(
+          "aria-selected",
+          String(button.dataset.homeMode === mode),
+        ),
+      );
+  };
+  document
+    .querySelectorAll("[data-home-mode]")
+    .forEach(
+      (button) => (button.onclick = () => setMode(button.dataset.homeMode)),
+    );
+  setMode(homeMode);
   for (const id of ["create-code", "code"]) {
     const input = document.getElementById(id);
     input.value = lobbyCode.uppercase(input.value);
@@ -148,9 +196,10 @@ function home() {
   bindCapacity("capacity");
   $("#entry").onsubmit = (e) => {
     e.preventDefault();
-    enter("create");
+    enter(homeMode);
   };
   $("#join").onclick = () => enter("join");
+  updateNavigation();
 }
 async function enter(mode) {
   if (pending) return;
@@ -175,6 +224,7 @@ async function enter(mode) {
   }
   const capacity = $("#capacity").valueAsNumber;
   if (mode === "create" && !$("#capacity").reportValidity()) return;
+  uiSection = mode === "create" ? "lobby" : "game";
   pending = true;
   try {
     const result = await emit("enter", {
@@ -184,6 +234,8 @@ async function enter(mode) {
       languageName,
       capacity,
     });
+    $("#toast").classList.remove("show");
+    clearTimeout(toastTimer);
     remember(result.session);
     history.replaceState(
       null,
@@ -205,7 +257,7 @@ function dictRows(words) {
     words
       .map((d) => {
         const [left, right] = dict.cells(d, dictionaryOrder);
-        return `<div class="dict-row"><span>${esc(left)}</span><strong>${esc(right)}</strong><small>Inciso da ${esc(d.author)}</small></div>`;
+        return `<div class="dict-row ${newWordKeys.has(d.italian) ? "is-new" : ""}"><span>${esc(left)}</span><strong>${esc(right)}</strong><small>Creato da ${esc(d.author)}</small></div>`;
       })
       .join("") ||
     '<p class="empty">Nessun vocabolo trovato. La lingua aspetta la vostra voce.</p>'
@@ -234,6 +286,7 @@ function updateDictionary(resetScroll = false) {
     button.textContent =
       order === "italian" ? `Italiano → ${name}` : `${name} → Italiano`;
     button.setAttribute("aria-pressed", String(order === dictionaryOrder));
+    button.title = button.textContent;
     button.onclick = () => {
       dictionaryOrder = order;
       try {
@@ -252,7 +305,26 @@ function updateDictionary(resetScroll = false) {
   });
 }
 function progress(done, total, label) {
-  return `<p class="muted">${esc(label)} · <strong>${done} / ${total}</strong></p><div class="progress" role="progressbar" aria-label="${esc(label)}" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${total}"><div style="width:${(100 * done) / total}%"></div></div>`;
+  return `<div class="progress-header"><span>${esc(label)}</span><strong>${done}<span class="progress-max"> / ${total}</span></strong></div><div class="progress" role="progressbar" aria-label="${esc(label)}" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${total}"><div style="width:${(100 * done) / total}%"></div></div>`;
+}
+
+function wordWorkspace(s, isHost, language) {
+  const completed = s.cards.filter((c) =>
+    s.dictionary.some((d) => d.italian === c.italian),
+  ).length;
+  return `<section class="workspace"><div class="workspace-head"><div><span class="eyebrow">UN’IDEA ALLA VOLTA</span><h2>Le tue parole<span class="title-dot">.</span></h2><p class="muted">Inventale come vuoi. Le conferme restano definitive.</p></div><span class="pill">${icon("check-check")} ${completed}/${s.cards.length} confermate</span></div>${progress(s.initialDone, s.initialTotal, "Vocabolario condiviso")}<div class="cards">${s.cards
+    .map((c) => {
+      const done = s.dictionary.find((d) => d.italian === c.italian),
+        sacred = ["SÌ", "NO", "QUASI"].includes(c.italian),
+        inputId = `translation-${c.id}`;
+      return `<section class="word-card ${done ? "done" : ""} ${newWordKeys.has(c.italian) ? "confirmed-now" : ""}"><div class="card-top"><span class="pill ${sacred ? "sacred" : "subtle"}">${icon(sacred ? "shield-check" : "pencil-line")} ${sacred ? "Sacro" : "Primordiale"}</span>${done ? icon("circle-check", "success-icon") : ""}</div><h3>${esc(c.italian)}</h3>${done ? `<p class="translation">${esc(done.translation)}</p><p class="confirmed-label">${icon("check")} Confermato</p>` : `<form class="translate-form" data-word="${esc(c.italian)}"><label for="${inputId}">Come si dirà in ${language}?</label><input id="${inputId}" name="translation" maxlength="32" required placeholder="Inventa una pronuncia" autocomplete="off"><button class="primary">${icon("check")} Conferma vocabolo</button></form>`}</section>`;
+    })
+    .join(
+      "",
+    )}</div>${!s.cards.length || completed === s.cards.length ? `<div class="banner success-banner">${icon("circle-check")} Il tuo contributo è completo. Puoi esplorare il dizionario mentre gli altri continuano.</div>` : ""}${isHost ? `<div class="workspace-actions">${s.phase === "lobby" ? `<button class="secondary" data-action="create-language" ${s.players.filter((p) => p.online).length < 4 ? "disabled" : ""}>${icon("lock-keyhole")} Chiudi ingressi</button><p class="muted">Gruppo pronto? Chiudi gli ingressi per dividere fra voi le parole rimaste dei posti liberi.</p>` : ""}<button class="primary start-game" data-action="start" disabled>${icon("play")} Avvia partita</button><p class="field-hint">Si sblocca dopo tutte e 24 le conferme.</p></div>` : ""}</section>`;
+}
+function lobbyView(s, isHost, language) {
+  return `<div class="two-col"><div class="lobby-stack"><section class="panel invitation-panel"><div class="section-icon">${icon("users")}</div><h2>Il vostro punto d’incontro.</h2><p class="muted">Condividi il codice e invita il gruppo.<br>Le parole sono già pronte da inventare.</p><div class="invite-code">${s.code}</div><div class="inline-actions"><button class="secondary" id="copy">${icon("copy")} Copia codice</button><button class="secondary" id="share">${icon("share-2")} Invita amici</button></div><div class="lobby-language"><span class="field-hint">La vostra lingua</span><strong>${language}</strong>${icon("globe")}</div><button class="primary" id="open-words">${icon("pencil-line")} ${s.phase === "lobby" ? "Inizia dalle tue parole" : "Vai alla partita"}</button></section>${isHost && s.phase === "lobby" ? `<details class="panel lobby-settings"><summary>${icon("settings-2")} Impostazioni della lobby ${icon("chevron-right")}</summary><form id="rename-language"><label for="language-rename">Nome della lingua</label><input id="language-rename" name="languageName" value="${language}" required maxlength="40" autocomplete="off"><button class="secondary">Salva nome</button></form><form id="change-capacity">${capacityControl("lobby-capacity", s.capacity, Math.max(4, s.players.length))}<button class="secondary">Salva capienza</button></form><p class="field-hint">Le parole già confermate vengono sempre conservate. La nuova ripartizione riguarda quelle da completare.</p></details>` : ""}</div><section class="panel participants-panel"><div class="panel-heading"><div><span class="eyebrow">IL VOSTRO GRUPPO</span><h2>In buona compagnia.</h2></div><span class="count-badge">${s.occupiedSeats}</span></div><div class="capacity-summary" role="status"><p>GIOCATORI: <strong>${s.occupiedSeats}/${s.capacity}</strong></p><p>POSTI DISPONIBILI: <strong>${s.availableSeats}</strong></p></div><ul class="players">${s.players.map((p, index) => `<li><span class="avatar tone-${index % 4}">${esc(p.name.slice(0, 1).toUpperCase())}</span><div class="player-info"><strong>${esc(p.name)}${p.id === s.me ? ' <span class="you-label">tu</span>' : ""}</strong><span>${p.id === s.host ? "Organizzatore" : "Partecipante"}</span></div><span class="status-pill ${p.online ? "online" : "offline"}">${p.online ? "Online" : "Offline"}</span>${isHost && s.phase === "lobby" && p.id !== s.me ? `<button class="icon-button remove" data-player="${p.id}" aria-label="Rimuovi ${esc(p.name)}">${icon("x")}</button>` : ""}</li>`).join("")}</ul>${s.phase === "lobby" ? `<div class="lobby-bottom"><p class="muted">${icon("pencil-line")} Appena entrati potete già creare le vostre parole.</p>${isHost ? `<button class="secondary" data-action="create-language" ${s.players.filter((p) => p.online).length < 4 ? "disabled" : ""}>${icon("lock-keyhole")} Chiudi ingressi</button><p class="field-hint">Servono almeno 4 giocatori connessi. Non è necessario riempire tutti i posti.</p>` : ""}</div>` : `<div class="banner">${icon("lock-keyhole")} Il gruppo è confermato. I nuovi ingressi sono chiusi.</div>`}</section></div>`;
 }
 function render() {
   if (!state) return home();
@@ -261,7 +333,8 @@ function render() {
     isHost = s.host === s.me,
     priest = byId(s.priestId),
     mePriest = s.priestId === s.me;
-  const drafts = {};
+  const settingsOpen = app.querySelector(".lobby-settings")?.open;
+  const drafts = (window.babilonDrafts ||= {});
   app.querySelectorAll("input").forEach((el) => {
     if (el.id) drafts[el.id] = el.value;
   });
@@ -270,29 +343,26 @@ function render() {
   let content = "",
     title = "",
     tag = "";
-  if (s.phase === "lobby") {
-    title = "Il popolo si raduna.";
-    tag = "PRIMA DELLA NASCITA";
-    content = `<div class="two-col"><section class="panel"><span class="eyebrow">IL VOSTRO CODICE SACRO</span><div class="room-code">${s.code}</div><p class="muted">Invita il tuo popolo. Ognuno gioca dal proprio dispositivo, anche da una rete diversa.</p><div class="inline-actions"><button class="secondary" id="copy">Copia codice</button><button class="secondary" id="share">Invita amici</button></div><hr><h3>La vostra lingua: <span class="language-name">${language}</span></h3>${isHost ? `<form id="rename-language"><label for="language-rename">Nome della lingua · modificabile in lobby</label><input id="language-rename" name="languageName" value="${language}" required maxlength="40" autocomplete="off"><button class="secondary">Salva nome</button></form>` : '<p class="muted">L’organizzatore può cambiare il nome prima di creare la lingua.</p>'}${isHost ? `<form id="change-capacity">${capacityControl("lobby-capacity", s.capacity, Math.max(4, s.players.length))}<button class="secondary">Salva capienza</button></form>` : ""}<h3>Una lingua. Infiniti riti.</h3><p class="muted">Inventate ${s.initialTotal} vocaboli. Poi i sacerdoti si alterneranno, un turno a persona per ciclo, per scoprire nuove parole.</p>${isHost ? `<button class="primary" data-action="create-language" ${s.players.filter((p) => p.online).length < 4 ? "disabled" : ""}>Crea lingua</button>` : '<p class="muted">L’organizzatore darà inizio alla creazione della lingua.</p>'}<p class="small-note">Servono almeno 4 giocatori connessi.<br>Tenete aperta una chiamata se giocate a distanza.</p></section><section class="panel"><span class="eyebrow">INTORNO ALLA TORRE</span><h2>I partecipanti</h2><div class="capacity-summary" role="status"><p>GIOCATORI: <strong>${s.occupiedSeats}/${s.capacity}</strong></p><p>POSTI DISPONIBILI: <strong>${s.availableSeats}</strong></p></div><ul class="players">${s.players.map((p) => `<li class="${p.online ? "" : "off"}"><span class="avatar">${esc(p.name.slice(0, 1).toUpperCase())}</span><span>${esc(p.name)}${p.id === s.me ? " · tu" : ""}</span><small>${!p.online ? "Disconnesso" : p.id === s.host ? "Organizzatore" : "Presente"}</small>${isHost && p.id !== s.me ? `<button class="text-button remove" data-player="${p.id}">Rimuovi</button>` : ""}</li>`).join("")}</ul></section></div>`;
+  if (uiSection === "lobby") {
+    title = "La vostra lobby.";
+    tag = "LE IDEE MIGLIORI NASCONO INSIEME";
+    content = lobbyView(s, isHost, language);
   }
-  if (s.phase === "creation") {
+  if (uiSection === "game" && ["lobby", "creation"].includes(s.phase)) {
     title = "Date voce al mondo.";
-    tag = "LA NASCITA DELLA LINGUA";
-    content = `<p class="muted">Inventa una pronuncia per ogni carta che ti è stata affidata. Ogni parola confermata sarà eterna.</p>${progress(s.initialDone, s.initialTotal, "Vocaboli incisi dal popolo")}${isHost ? '<button class="primary start-game" data-action="start" disabled>Avvia partita</button><p class="muted">Disponibile soltanto quando tutti e 24 i vocaboli sono confermati.</p>' : ""}<div class="cards">${s.cards
-      .map((c, i) => {
-        const done = s.dictionary.find((d) => d.italian === c.italian);
-        return `<section class="word-card ${done ? "done" : ""}">${["SÌ", "NO", "QUASI"].includes(c.italian) ? '<div class="sacred">VOCABOLO SACRO</div>' : ""}<h3>${esc(c.italian)}</h3>${done ? `<p class="translation">${esc(done.translation)}</p><p class="muted">Inciso per l’eternità.</p>` : `<form class="translate-form" data-word="${esc(c.italian)}"><label for="translation-${i}">Come si dirà in ${language}?</label><input id="translation-${i}" name="translation" maxlength="32" required placeholder="La tua nuova parola" autocomplete="off"><button class="primary">Conferma vocabolo</button></form>`}</section>`;
-      })
-      .join(
-        "",
-      )}</div>${!s.cards.length || s.cards.every((c) => s.dictionary.some((d) => d.italian === c.italian)) ? '<div class="banner">Il tuo contributo è completo. Puoi consultare il dizionario mentre il popolo termina le incisioni.</div>' : ""}`;
+    tag =
+      s.phase === "lobby" ? "LE PAROLE SONO GIÀ VOSTRE" : "CREIAMO LA LINGUA";
+    content = wordWorkspace(s, isHost, language);
   }
-  if (s.phase === "ready") {
+  if (uiSection === "game" && s.phase === "ready") {
     title = "La lingua è completa.";
     tag = "IL POPOLO È PRONTO";
-    content = `${progress(s.initialDone, s.initialTotal, "Vocaboli incisi dal popolo")}<section class="panel stage"><div class="symbol" aria-hidden="true">𒀭</div><span class="eyebrow">UNA NUOVA VOCE DEL MONDO</span><h2>${language}</h2><p class="muted ready-message" role="status">${isHost ? "La vostra lingua è completa. Il popolo è pronto per iniziare." : "La lingua è stata creata. In attesa che l'organizzatore dia inizio alla partita."}</p><button class="secondary" id="ready-dictionary">Consulta il dizionario completo</button>${isHost ? `<button class="primary start-game" data-action="start" ${s.canStart ? "" : "disabled"}>Avvia partita</button>` : ""}</section>`;
+    content = `${progress(s.initialDone, s.initialTotal, "Vocabolario condiviso")}<section class="panel stage"><div class="stage-icon">${icon("sparkles")}</div><span class="eyebrow">24 PAROLE. UNA NUOVA LINGUA.</span><h2>${language}</h2><p class="muted ready-message" role="status">${isHost ? "La vostra lingua è completa. Il popolo è pronto per iniziare." : "La lingua è stata creata. In attesa che l'organizzatore dia inizio alla partita."}</p><button class="secondary" id="ready-dictionary">Consulta il dizionario completo</button>${isHost ? `<button class="primary start-game" data-action="start" ${s.canStart ? "" : "disabled"}>Avvia partita</button>` : ""}</section>`;
   }
-  if (["priest", "guessing", "baptism", "expansion"].includes(s.phase)) {
+  if (
+    uiSection === "game" &&
+    ["priest", "guessing", "baptism", "expansion"].includes(s.phase)
+  ) {
     tag = `IL RITO ${s.turn + 1}`;
     title =
       s.phase === "expansion"
@@ -301,29 +371,31 @@ function render() {
           ? "Il rito del battesimo."
           : "La voce del sacerdote.";
     if (s.phase === "priest")
-      content = `<section class="panel stage"><div class="symbol" aria-hidden="true">𒀭</div><span class="eyebrow">IL SACERDOTE È STATO SCELTO</span><h2>${esc(priest?.name)}</h2><p class="muted">Il popolo ascolta. Una nuova parola sta per nascere.</p>${mePriest ? '<button class="primary" data-action="generate">Genera parola</button>' : '<p class="muted">In attesa che il sacerdote generi la parola segreta.</p>'}${isHost && s.history.length ? '<button class="secondary" id="finish-game">Termina partita</button><p class="muted">Il popolo può continuare oppure conservare la propria eredità.</p>' : ""}</section>`;
+      content = `<section class="panel stage"><div class="stage-icon">${icon("sparkles")}</div><span class="eyebrow">È IL TUO MOMENTO, SACERDOTE</span><h2>${esc(priest?.name)}</h2><p class="muted">Il popolo ascolta. Una nuova parola sta per nascere.</p>${mePriest ? '<button class="primary" data-action="generate">Genera parola</button>' : '<p class="muted">In attesa che il sacerdote generi la parola segreta.</p>'}${isHost && s.history.length ? '<button class="secondary" id="finish-game">Termina partita</button><p class="muted">Il popolo può continuare oppure conservare la propria eredità.</p>' : ""}</section>`;
     if (s.phase === "guessing")
-      content = `<section class="panel stage"><span class="eyebrow">${mePriest ? "LA TUA PAROLA SEGRETA" : `IL SACERDOTE · ${esc(priest?.name)}`}</span>${mePriest ? `<div class="secret">${esc(s.secret)}</div><p class="secret-tag">VISIBILE SOLTANTO A TE</p><p class="muted">Falla indovinare a voce usando soltanto il dizionario di ${language}.<br>Non c’è fretta: il tempo vi appartiene.</p><div class="requests">${s.requests.length ? s.requests.map((p) => `<div class="request"><p>${esc(p.name)} dice di aver indovinato.</p><div class="request-actions"><button class="secondary judge" data-player="${p.id}" data-accept="false">Rifiuta</button><button class="primary judge" data-player="${p.id}" data-accept="true">Conferma</button></div></div>`).join("") : '<p class="muted">Le richieste di conferma appariranno qui.</p>'}</div>` : `<div class="symbol" aria-hidden="true">𒂗</div><h2>Ascolta. Immagina. Comprendi.</h2><p class="muted">Parlate in ${language}. Soltanto i tentativi di indovinare<br>possono essere pronunciati in italiano.</p><button class="primary" data-action="claim" ${s.claimed ? "disabled" : ""}>${s.claimed ? "In attesa della conferma" : "Ho indovinato io"}</button>`}</section>`;
+      content = `<section class="panel stage"><span class="eyebrow">${mePriest ? "LA TUA PAROLA SEGRETA" : `IL SACERDOTE · ${esc(priest?.name)}`}</span>${mePriest ? `<div class="secret-card"><span class="secret-tag">${icon("lock-keyhole")} SOLO TU PUOI VEDERLA</span><div class="secret">${esc(s.secret)}</div></div><p class="muted">Falla indovinare a voce usando soltanto il dizionario di ${language}.<br>Non c’è fretta: il tempo vi appartiene.</p><div class="requests">${s.requests.length ? s.requests.map((p) => `<div class="request"><p>${esc(p.name)} dice di aver indovinato.</p><div class="request-actions"><button class="secondary judge" data-player="${p.id}" data-accept="false">Rifiuta</button><button class="primary judge" data-player="${p.id}" data-accept="true">Conferma</button></div></div>`).join("") : '<p class="muted">Le richieste di conferma appariranno qui.</p>'}</div>` : `<div class="stage-icon">${icon("volume-2")}</div><h2>Ascolta. Immagina. Comprendi.</h2><p class="muted">Parlate in ${language}. Soltanto i tentativi di indovinare<br>possono essere pronunciati in italiano.</p><button class="primary claim-button" data-action="claim" ${s.claimed ? "disabled" : ""}>${icon(s.claimed ? "check" : "hand")} ${s.claimed ? "In attesa della conferma" : "Ho indovinato io"}</button>`}</section>`;
     if (s.phase === "baptism")
-      content = `<section class="panel stage"><span class="eyebrow">UN NUOVO SIGNIFICATO</span><h2>${s.winner === s.me ? "Il nome spetta a te." : `${esc(byId(s.winner)?.name)} darà un nome alla parola.`}</h2>${s.winner === s.me ? `<p class="muted">Hai ottenuto il diritto di battezzare un nuovo vocabolo.</p><div class="secret">${esc(s.secret)}</div><form id="baptize" class="narrow"><label for="baptism-word">Il suo nome in ${language}</label><input id="baptism-word" name="translation" required maxlength="32" autocomplete="off" placeholder="Un nome che resterà"><button class="primary">Celebra il battesimo</button></form>` : '<p class="muted">Il popolo attende l’incisione del nuovo vocabolo.</p>'}</section>`;
+      content = `<section class="panel stage"><span class="eyebrow">UN NUOVO SIGNIFICATO</span><h2>${s.winner === s.me ? "Il nome spetta a te." : `${esc(byId(s.winner)?.name)} darà un nome alla parola.`}</h2>${s.winner === s.me ? `<p class="muted">Hai ottenuto il diritto di battezzare un nuovo vocabolo.</p><div class="secret-card"><span class="secret-tag">LA PAROLA CHE HAI INDOVINATO</span><div class="secret">${esc(s.secret)}</div></div><form id="baptize" class="narrow"><label for="baptism-word">Il suo nome in ${language}</label><input id="baptism-word" name="translation" required maxlength="32" autocomplete="off" placeholder="Un nome che resterà"><button class="primary">Celebra il battesimo</button></form>` : '<p class="muted">Il popolo attende l’incisione del nuovo vocabolo.</p>'}</section>`;
     if (s.phase === "expansion")
-      content = `${progress(s.expansionDone, s.players.length, "Contributi completati")}<section class="panel stage"><span class="eyebrow">OGNI VOCE LASCIA UN SEGNO</span><h2>Un dono alla lingua ${language}.</h2><p class="muted">Aggiungi un vocabolo personale oppure lascia spazio agli altri.<br>Italiano e traduzione devono essere nuovi.</p>${s.expanded ? '<div class="banner">Il tuo contributo è completo. In attesa del resto del popolo.</div>' : `<form id="expand" class="narrow"><label for="expand-italian">Nuova parola italiana</label><input id="expand-italian" name="italian" required maxlength="40" placeholder="Ad esempio: orizzonte" autocomplete="off"><label for="expand-translation">Traduzione in ${language}</label><input id="expand-translation" name="translation" required maxlength="32" placeholder="Il suo nuovo nome" autocomplete="off"><button class="primary">Incidi il vocabolo</button></form><button class="text-button" data-action="skip">Salta questo contributo</button>`}</section>`;
+      content = `${progress(s.expansionDone, s.players.length, "Contributi completati")}<section class="panel stage"><span class="eyebrow">OGNI VOCE LASCIA UN SEGNO</span><h2>Un dono alla lingua ${language}.</h2><p class="muted">Aggiungi un vocabolo personale oppure lascia spazio agli altri.<br>Italiano e traduzione devono essere nuovi.</p>${s.expanded ? '<div class="banner">Il tuo contributo è completo. In attesa del resto del popolo.</div>' : `<form id="expand" class="narrow"><label for="expand-italian">Nuova parola italiana</label><input id="expand-italian" name="italian" required maxlength="40" placeholder="Ad esempio: orizzonte" autocomplete="off"><label for="expand-translation">Traduzione in ${language}</label><input id="expand-translation" name="translation" required maxlength="32" placeholder="Il suo nuovo nome" autocomplete="off"><button class="primary">Salva vocabolo</button></form><button class="text-button" data-action="skip">Salta questo contributo</button>`}</section>`;
   }
-  if (s.phase === "finished") {
-    title = "La vostra eredità.";
-    tag = "LA LEGGE DELL’ETERNITÀ";
-    content = `<h2 class="finished-title">AVETE CREATO<br>UNA NUOVA LINGUA</h2><p class="language-finale">${language}</p><p class="muted" style="text-align:center">Nessun vincitore. Un intero popolo che si comprende.</p><div class="stats"><div class="stat"><strong>${s.initialTotal}</strong><span>Vocaboli iniziali</span></div><div class="stat"><strong>${s.dictionary.length - s.initialTotal}</strong><span>Nuovi vocaboli</span></div><div class="stat"><strong>${s.dictionary.length}</strong><span>Parole totali</span></div></div><section class="panel"><span class="eyebrow">I SACERDOTI E LE PAROLE DEL POPOLO</span><div class="history">${s.history.map((h) => `<div><small>${esc(h.priest)}</small><span>${esc(h.italian)} · <strong>${esc(h.translation)}</strong></span></div>`).join("")}</div><p class="muted">Autori della lingua: ${s.players.map((p) => esc(p.name)).join(", ")}.</p><div class="inline-actions"><button class="secondary export" data-format="pdf">Esporta PDF</button><button class="secondary export" data-format="csv">Esporta CSV</button></div><h2>Il grande dizionario di ${language}</h2><p class="muted">Creato dal popolo di Babilon. Le esportazioni seguono l’ordine selezionato.</p>${modeButtons()}<div id="final-dictionary"></div>${isHost ? '<button class="primary" data-action="restart">Una nuova storia · torna alla lobby</button>' : '<p class="muted">L’organizzatore può radunare il popolo per una nuova partita.</p>'}</section>`;
+  if (uiSection === "game" && s.phase === "finished") {
+    title = "La vostra lingua, per sempre.";
+    tag = "FATTA DA VOI. SOLO VOSTRA.";
+    content = `<h2 class="finished-title">AVETE CREATO<br>UNA NUOVA LINGUA</h2><p class="language-finale">${language}</p><p class="muted" style="text-align:center">Nessun vincitore. Un intero popolo che si comprende.</p><div class="stats"><div class="stat"><strong>${s.initialTotal}</strong><span>Vocaboli iniziali</span></div><div class="stat"><strong>${s.dictionary.length - s.initialTotal}</strong><span>Nuovi vocaboli</span></div><div class="stat"><strong>${s.dictionary.length}</strong><span>Parole totali</span></div></div><section class="panel"><span class="eyebrow">LE PAROLE CHE AVETE SCOPERTO</span><div class="history">${s.history.map((h) => `<div><small>${esc(h.priest)}</small><span>${esc(h.italian)} · <strong>${esc(h.translation)}</strong></span></div>`).join("")}</div><p class="muted">Autori della lingua: ${[...new Set([...s.players.map((p) => p.name), ...s.dictionary.map((d) => d.author)])].map(esc).join(", ")}.</p><div class="inline-actions"><button class="secondary export" data-format="pdf">Esporta PDF</button><button class="secondary export" data-format="csv">Esporta CSV</button></div><h2>Il grande dizionario di ${language}</h2><p class="muted">Creato dal popolo di Babilon. Le esportazioni seguono l’ordine selezionato.</p>${modeButtons()}<div id="final-dictionary"></div>${isHost ? '<button class="primary" data-action="restart">Una nuova storia · torna alla lobby</button>' : '<p class="muted">L’organizzatore può radunare il popolo per una nuova partita.</p>'}</section>`;
   }
-  app.innerHTML = `<div class="game-shell"><div class="game-top"><div><span class="eyebrow">${tag} · STANZA ${s.code}</span><h1>${title}</h1><p class="language-caption">La lingua del popolo · <strong>${language}</strong></p>${s.phase !== "lobby" ? `<p class="muted">Giocatori: ${s.occupiedSeats}/${s.capacity} · Posti disponibili: ${s.availableSeats}. Nuovi ingressi chiusi.</p>` : ""}</div><div class="game-tools"><button class="secondary" id="dict-open">Dizionario · ${s.dictionary.length}</button>${s.canClose ? '<button class="text-button close-room" id="close-room">Chiudi lobby</button>' : ""}${s.phase === "lobby" ? '<button class="text-button" id="leave">Esci</button>' : ""}</div></div>${
+  const screenKey = `${uiSection}:${s.phase}`,
+    entering = renderedPhase !== screenKey;
+  renderedPhase = screenKey;
+  app.innerHTML = `<div class="game-shell ${entering ? "page-enter" : ""}"><div class="game-top"><div><div class="game-context"><span class="pill room-chip">${icon("users")} <span class="room-code">${s.code}</span></span><span class="context-players">${s.occupiedSeats}/${s.capacity} giocatori</span></div><span class="eyebrow">${tag}</span><h1>${title}</h1><p class="language-caption">La vostra lingua <strong>${language}</strong></p></div><div class="game-tools"><button class="secondary" id="dict-open">${icon("book-open")} Dizionario <span class="button-count">${s.dictionary.length}</span></button>${s.canClose ? '<button class="text-button close-room" id="close-room">Chiudi lobby</button>' : ""}${s.phase === "lobby" ? `<button class="text-button" id="leave">${icon("log-out")} Esci</button>` : ""}</div></div>${
     s.players.some((p) => !p.online)
-      ? `<div class="banner">In attesa di riconnessione: ${s.players
+      ? `<div class="banner offline-banner">${icon("radio")} <span>In attesa di ${s.players
           .filter((p) => !p.online)
           .map((p) => esc(p.name))
-          .join(
-            ", ",
-          )}. Le carte e i ruoli sono conservati: rientrate dallo stesso browser.</div>`
+          .join(", ")}. Carte e ruoli restano al loro posto.</span></div>`
       : ""
   }${content}</div>`;
+  if (settingsOpen && $(".lobby-settings")) $(".lobby-settings").open = true;
   for (const [id, value] of Object.entries(drafts)) {
     const el = document.getElementById(id);
     if (el && (id !== "language-rename" || focus === id)) el.value = value;
@@ -341,6 +413,12 @@ function render() {
     $("#finish-game").onclick = () => {
       $("#finish-game-dialog").showModal();
       $("#finish-game-cancel").focus();
+    };
+  if ($("#open-words"))
+    $("#open-words").onclick = () => {
+      uiSection = "game";
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     };
   bindCapacity("lobby-capacity");
   if ($("#change-capacity"))
@@ -365,6 +443,7 @@ function render() {
   function openDictionary() {
     updateDictionary();
     $("#dictionary").showModal();
+    updateNavigation();
   }
   $("#dict-open").onclick = openDictionary;
   if ($("#ready-dictionary")) $("#ready-dictionary").onclick = openDictionary;
@@ -374,6 +453,7 @@ function render() {
         await emit("leave", {});
         remember(null);
         state = null;
+        window.babilonDrafts = {};
         history.replaceState(null, "", "/");
         home();
       } catch (e) {
@@ -412,7 +492,7 @@ function render() {
       (b.onclick = () => {
         removalTarget = b.dataset.player;
         $("#remove-player-description").textContent =
-          `Vuoi rimuovere ${byId(removalTarget)?.name} dalla lobby? Il suo posto verrà liberato e la sua sessione annullata.`;
+          `Vuoi rimuovere ${byId(removalTarget)?.name} dalla lobby? Il suo posto verrà liberato. Le parole già confermate restano nel dizionario.`;
         $("#remove-player-dialog").showModal();
         $("#remove-player-cancel").focus();
       }),
@@ -435,7 +515,7 @@ function render() {
     $("#copy").onclick = async () => {
       try {
         await navigator.clipboard.writeText(s.code);
-        notify("Codice copiato.");
+        notify("Codice copiato.", "success");
       } catch {
         notify(`Il codice da condividere è ${s.code}.`);
       }
@@ -452,7 +532,7 @@ function render() {
           });
         else {
           await navigator.clipboard.writeText(url);
-          notify("Link di invito copiato.");
+          notify("Link di invito copiato.", "success");
         }
       } catch (e) {
         if (e.name !== "AbortError") notify(url);
@@ -462,6 +542,7 @@ function render() {
     .querySelectorAll(".export")
     .forEach((b) => (b.onclick = () => download(b.dataset.format)));
   updateDictionary();
+  updateNavigation();
 }
 async function download(format) {
   try {
@@ -508,6 +589,25 @@ socket.on("connect_error", () => {
 });
 socket.on("state", (next) => {
   const previous = state;
+  if (previous?.phase !== next.phase && next.phase !== "lobby")
+    uiSection = "game";
+  if (!previous && next.phase !== "lobby") uiSection = "game";
+  const oldWords = new Set(previous?.dictionary.map((d) => d.italian) || []);
+  const added = previous
+    ? next.dictionary
+        .filter((d) => !oldWords.has(d.italian))
+        .map((d) => d.italian)
+    : [];
+  if (added.length) {
+    newWordKeys = new Set([...newWordKeys, ...added]);
+    clearTimeout(newWordTimer);
+    newWordTimer = setTimeout(() => {
+      newWordKeys.clear();
+      document
+        .querySelectorAll(".is-new,.confirmed-now")
+        .forEach((el) => el.classList.remove("is-new", "confirmed-now"));
+    }, 2200);
+  }
   state = next;
   render();
   if (
@@ -540,10 +640,13 @@ socket.on("state", (next) => {
     showReveal(
       `UN NUOVO VOCABOLO DI ${next.languageName}`,
       `${next.celebration.italian} · ${next.celebration.translation}`,
-      `Inciso per l’eternità da ${next.celebration.author}`,
+      `Creato da ${next.celebration.author}`,
     );
 });
-$("#rules-open").onclick = () => $("#rules").showModal();
+$("#rules-open").onclick = () => {
+  $("#rules").showModal();
+  updateNavigation();
+};
 $("#rules-close").onclick = () => $("#rules").close();
 $("#dict-close").onclick = () => $("#dictionary").close();
 $("#search").oninput = () => updateDictionary(true);
@@ -560,6 +663,7 @@ function returnHome(data, message) {
   $("#reveal").hidden = true;
   remember(null);
   state = null;
+  window.babilonDrafts = {};
   removalTarget = null;
   $("#search").value = "";
   history.replaceState(null, "", "/");
@@ -594,6 +698,41 @@ $("#remove-player-confirm").onclick = () => {
   if (playerId) action("remove", { playerId });
 };
 
+for (const id of ["rules", "dictionary"]) {
+  const dialog = document.getElementById(id);
+  dialog.classList.add("major-dialog");
+  if (id === "rules") {
+    const scroll = document.createElement("div");
+    scroll.className = "rules-scroll";
+    while (dialog.children.length > 2) scroll.append(dialog.children[2]);
+    dialog.append(scroll);
+  }
+  const nav = document.querySelector(".bottom-nav").cloneNode(true);
+  nav.classList.add("dialog-navigation");
+  dialog.append(nav);
+}
+document.querySelectorAll("[data-nav]").forEach(
+  (button) =>
+    (button.onclick = () => {
+      const target = button.dataset.nav;
+      for (const dialog of document.querySelectorAll(".major-dialog[open]"))
+        dialog.close();
+      if (target === "rules") $("#rules").showModal();
+      else if (target === "dictionary" && state) {
+        updateDictionary();
+        $("#dictionary").showModal();
+      } else if (state) {
+        uiSection = target;
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (target === "lobby") {
+        $("#nickname")?.focus();
+      }
+      updateNavigation();
+    }),
+);
+for (const dialog of document.querySelectorAll("dialog"))
+  dialog.addEventListener("close", updateNavigation);
 for (const dialog of document.querySelectorAll("dialog"))
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog) {
