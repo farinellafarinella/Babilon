@@ -281,3 +281,11 @@ package-lock.json         Versioni riproducibili delle dipendenze
 ```
 
 Il gioco non dipende da CDN o servizi grafici esterni: Lilita One, Fredoka, Nunito e le icone Lucide sono inclusi in `public/assets/`. Le licenze dei font sono in `LILITA-ONE-LICENSE.txt`, `FREDOKA-LICENSE.txt` e `NUNITO-LICENSE.txt` (SIL Open Font License); quella delle icone è in `LUCIDE-LICENSE.txt` (ISC/MIT). Il vecchio asset della ziggurat è stato rimosso e sostituito dal favicon minimale. Il PDF conserva Noto Sans, distribuito con SIL Open Font License 1.1 in `data/FONT-LICENSE.txt`, e usa la nuova identità e i colori blu. Il font comprende l’alfabeto latino esteso; alfabeti al di fuori della sua copertura possono non essere rappresentati nel PDF.
+
+## Rientro con nickname e codice
+
+Un partecipante disconnesso può usare **Entra con codice**, inserendo il nickname originale e il codice della lobby, anche da un altro browser. Maiuscole e minuscole non contano. Recupera la stessa identità, le parole assegnate, le conferme e i ruoli, senza occupare un nuovo posto: funziona anche a capienza piena e dopo la chiusura degli ingressi. Il creatore recupera il controllo dell’organizzazione. Un nickname ancora connesso viene rifiutato per evitare due accessi concorrenti: chiudi la vecchia scheda e attendi che sia indicato offline. La riconnessione automatica con la sessione salvata continua a funzionare.
+
+Il recupero con nome e codice non richiede una password: chi conosce entrambi può recuperare un posto disconnesso. I partecipanti rimossi non conservano un posto da recuperare.
+
+**Aggiornamento durante una partita:** questi file non modificano il processo già avviato. Non eseguire deploy o riavvii durante la lobby corrente: le stanze sono in memoria e andrebbero perse. La funzione sarà disponibile dopo l’aggiornamento del server, per le lobby create da allora. Se il processo è già stato riavviato, nickname e codice non possono ricostruire una stanza cancellata.

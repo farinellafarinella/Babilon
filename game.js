@@ -110,15 +110,27 @@ class Game {
     return this.join(room, nickname);
   }
   join(room, nickname) {
+    const name = text(nickname, "Nickname", 24);
+    const existing = room.players.find(
+      (p) => normalize(p.name) === normalize(name),
+    );
+    // Recover the reserved seat before checking capacity or the game phase.
+    if (existing) {
+      if (existing.online || existing.sockets.size > 0)
+        throw Error(
+          "Questo nickname è già connesso. Chiudi l’altra scheda o attendi la disconnessione prima di rientrare.",
+        );
+      existing.online = true;
+      if (existing.id === room.creatorId) room.host = existing.id;
+      this.touch(room);
+      return { room, player: existing };
+    }
     if (room.phase !== "lobby")
       throw Error(
-        "Gli ingressi sono chiusi. Puoi rientrare soltanto con la tua sessione.",
+        "Gli ingressi sono chiusi. Se eri già nella lobby, usa il tuo nickname e il codice per rientrare.",
       );
     if (room.players.length >= room.capacity)
       throw Error("La lobby è al completo.");
-    const name = text(nickname, "Nickname", 24);
-    if (room.players.some((p) => normalize(p.name) === normalize(name)))
-      throw Error("Questo nickname è già presente.");
     const p = {
       id: randomBytes(16).toString("hex"),
       token: randomBytes(32).toString("hex"),
