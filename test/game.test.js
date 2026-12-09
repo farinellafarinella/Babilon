@@ -58,7 +58,7 @@ test("vincoli accesso, autorizzazioni, XSS, traduzioni duplicate e immutabilità
   assert.throws(() => g.resume(r.code, p[0].id, "bad"));
   assert.throws(() => g.act(r, p[1], "create-language"));
   g.act(r, p[0], "create-language");
-  assert.throws(() => g.join(r, "Ritardo"));
+  assert.ok(g.join(r, "Ritardo").player);
   const c = r.assignments[0],
     owner = p.find((x) => x.id === c.owner),
     other = p.find((x) => x.id !== c.owner);
@@ -286,9 +286,9 @@ test("capienza obbligatoria da 3 a 24 e modifica autorizzata senza scendere sott
       (p) => r.assignments.filter((c) => c.owner === p.id).length === 6,
     ),
   );
-  assert.throws(() => g.act(r, host, "capacity", { capacity: 8 }));
+  assert.doesNotThrow(() => g.act(r, host, "capacity", { capacity: 8 }));
   assert.throws(() => g.act(r, host, "remove", { playerId: r.players[1].id }));
-  assert.throws(() => g.join(r, "Tardivo"));
+  assert.ok(g.join(r, "Tardivo").player);
 });
 test("avvio con quattro connessi e posto riservato al disconnesso; distribuzione sui registrati, non sulla capienza", () => {
   const g = new Game(),

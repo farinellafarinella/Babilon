@@ -44,7 +44,7 @@ test("rientro nominale conserva identità, incarichi e organizzatore a lobby pie
     player.online = false;
     assert.equal(game.join(room, "alice").player.id, player.id);
     assert.equal(JSON.stringify(room.assignments), assignments);
-    assert.throws(() => game.join(room, "Sconosciuto"), /ingressi sono chiusi/);
+    assert.throws(() => game.join(room, "Sconosciuto"), /completo|conclusa/);
   }
 });
 

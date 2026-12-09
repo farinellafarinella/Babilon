@@ -125,10 +125,7 @@ class Game {
       this.touch(room);
       return { room, player: existing };
     }
-    if (room.phase !== "lobby")
-      throw Error(
-        "Gli ingressi sono chiusi. Se eri già nella lobby, usa il tuo nickname e il codice per rientrare.",
-      );
+    this.require(this.rooms.get(room.code) === room && !["closed", "finished"].includes(room.phase), "La partita è conclusa o la lobby è stata chiusa.");
     if (room.players.length >= room.capacity)
       throw Error("La lobby è al completo.");
     const p = {
@@ -136,15 +133,16 @@ class Game {
       token: randomBytes(32).toString("hex"),
       name,
       online: true,
+      eligibleFromTurn: ["priest", "guessing", "baptism", "expansion"].includes(room.phase) ? room.turn + 1 : 0,
       sockets: new Set(),
       slot: Array.from({ length: room.capacity }, (_, i) => i).find(
         (i) => !room.players.some((p) => p.slot === i),
       ),
     };
     room.players.push(p);
-    for (const card of room.assignments)
+    for (const card of room.phase === "lobby" ? room.assignments : [])
       if (card.slot === p.slot && card.owner === null) card.owner = p.id;
-    if (this.languageComplete(room) && room.players.length >= 3)
+    if (["lobby", "creation"].includes(room.phase) && this.languageComplete(room) && room.players.length >= 3)
       room.phase = "ready";
     room.host ||= p.id;
     room.creatorId ||= p.id;
@@ -253,15 +251,15 @@ class Game {
     switch (event) {
       case "capacity": {
         this.require(
-          p.id === r.host && r.phase === "lobby",
-          "Soltanto l’organizzatore può cambiare la capienza finché gli ingressi sono aperti.",
+          p.id === r.host && !["finished", "closed"].includes(r.phase),
+          "Soltanto l’organizzatore può cambiare la capienza.",
         );
         const capacity = capacityValue(data.capacity);
         this.require(
           capacity >= r.players.length,
           "La capienza non può essere inferiore al numero dei partecipanti già presenti.",
         );
-        this.redistribute(r, capacity);
+        if (r.phase === "lobby") this.redistribute(r, capacity);
         r.capacity = capacity;
         break;
       }
@@ -384,6 +382,7 @@ class Game {
         break;
       }
       case "claim": {
+        this.require((p.eligibleFromTurn || 0) <= r.turn, "Parteciperai dal prossimo turno.");
         this.require(r.phase === "guessing" && p.id !== r.priests[r.turn]);
         this.require(
           !r.requests.includes(p.id),
@@ -421,11 +420,12 @@ class Game {
         break;
       }
       case "expand": {
+        this.require((p.eligibleFromTurn || 0) <= r.turn, "Parteciperai dal prossimo turno.");
         this.require(r.phase === "expansion" && !r.expansion.includes(p.id));
         this.require(typeof data.skip === "boolean", "Scelta non valida.");
         if (!data.skip) this.add(r, data.italian, data.translation, p);
         r.expansion.push(p.id);
-        if (r.expansion.length === r.players.length) this.next(r);
+        if (r.expansion.length === r.players.filter(p => (p.eligibleFromTurn || 0) <= r.turn).length) this.next(r);
         break;
       }
       case "restart": {
@@ -435,6 +435,7 @@ class Game {
         r.assignments = this.initialCards(r.capacity);
         r.players.forEach((player, index) => {
           player.slot = index;
+          player.eligibleFromTurn = 0;
         });
         for (const card of r.assignments)
           card.owner =
@@ -510,8 +511,10 @@ class Game {
           : [],
       claimed: r.requests.includes(p.id),
       winner: r.winner,
+      canParticipate: (p.eligibleFromTurn || 0) <= r.turn,
+      expansionTotal: r.players.filter(p => (p.eligibleFromTurn || 0) <= r.turn).length,
       expansionDone: r.expansion.length,
-      expanded: r.expansion.includes(p.id),
+      expanded: r.expansion.includes(p.id) || (p.eligibleFromTurn || 0) > r.turn,
       history: r.history,
       celebration: r.celebration,
     };

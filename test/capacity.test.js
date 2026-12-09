@@ -155,9 +155,9 @@ test("multiplayer: accessi simultanei all’ultimo posto, rientro a lobby piena,
   assert.equal(
     (await winner.send("enter", { mode: "join", code, nickname: "Dopo avvio" }))
       .ok,
-    false,
+    true,
   );
-  assert.equal((await host.act("capacity", { capacity: 8 })).ok, false);
+  assert.equal((await host.act("capacity", { capacity: 8 })).ok, true);
   assert.equal((await host.act("remove", { playerId: saved.id })).ok, false);
   returned.socket.disconnect();
   const activeResume = await connect();
@@ -167,5 +167,5 @@ test("multiplayer: accessi simultanei all’ultimo posto, rientro a lobby piena,
   );
   await until(() => activeResume.view?.phase === "creation");
   assert.equal(activeResume.view.cards.length, 6);
-  assert.equal(activeResume.view.capacity, 6);
+  assert.equal(activeResume.view.capacity, 8);
 });

@@ -1,0 +1,38 @@
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { Game } = require("../game");
+const { italianFor } = require("./fixtures");
+
+test("ingresso tardivo: capienza modificabile, turno e dizionario invariati, attesa senza bloccare espansione", () => {
+  const g = new Game();
+  const { room: r, player: host } = g.create("Host", "Zarak", 3, "ARRIVI");
+  g.join(r, "Due"); g.join(r, "Tre");
+  g.act(r, host, "create-language");
+  for (const [i, c] of r.assignments.entries()) g.act(r, r.players.find(p => p.id === c.owner), "translate", { cardId: c.id, italian: italianFor(c), translation: `naku${i}` });
+  g.act(r, host, "start");
+  assert.throws(() => g.join(r, "Quattro"), /completo/);
+  const cards = JSON.stringify(r.assignments), dictionary = JSON.stringify(r.dictionary), priest = r.priests[r.turn];
+  assert.throws(() => g.act(r, r.players[1], "capacity", { capacity: 6 }));
+  g.act(r, host, "capacity", { capacity: 6 });
+  const late = g.join(r, "Quattro").player;
+  assert.equal(r.phase, "priest"); assert.equal(r.priests[r.turn], priest);
+  assert.equal(JSON.stringify(r.dictionary), dictionary); assert.equal(JSON.stringify(r.assignments), cards);
+  const p = r.players.find(p => p.id === priest);
+  g.act(r, p, "generate", { difficulty: "easy" });
+  assert.equal(g.view(r, late).secret, null);
+  assert.equal(g.view(r, late).canParticipate, false);
+  assert.throws(() => g.act(r, late, "claim"), /prossimo turno/);
+  const winner = r.players.find(x => x.id !== priest && x !== late);
+  g.act(r, winner, "claim"); g.act(r, p, "judge", { playerId: winner.id, accept: true });
+  g.act(r, winner, "baptize", { translation: "novissima" });
+  const extra = g.join(r, "Cinque").player;
+  assert.equal(g.view(r, extra).expansionTotal, 3);
+  assert.throws(() => g.act(r, extra, "expand", { skip: true }), /prossimo turno/);
+  for (const player of r.players.slice(0, 3)) g.act(r, player, "expand", { skip: true });
+  assert.equal(r.turn, 1); assert.equal(r.phase, "priest");
+  assert.equal(g.view(r, late).canParticipate, true);
+  assert.equal(g.view(r, extra).canParticipate, true);
+  while (r.turn < 3) g.next(r);
+  assert.ok(r.priests.slice(3).includes(late.id)); assert.ok(r.priests.slice(3).includes(extra.id));
+});

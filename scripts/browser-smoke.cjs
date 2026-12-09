@@ -243,7 +243,7 @@ const assert = require("node:assert/strict");
     );
     assert.equal(await pages[2].evaluate(() => dictionaryOrder), "italian");
     await pages[1].locator("#dict-close").click();
-    await pages[0].getByRole("button", { name: "Chiudi ingressi" }).click();
+    await pages[0].getByRole("button", { name: "Conferma gruppo" }).click();
     await pages[0].getByText("Date voce al mondo.").waitFor();
     assert.equal(await pages[0].locator("#rename-language").count(), 0);
     for (const [i, page] of pages.entries()) {
